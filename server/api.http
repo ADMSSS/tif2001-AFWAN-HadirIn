@@ -1,0 +1,270 @@
+@baseUrl = http://localhost:5000
+
+# =========================================================================
+# VARIABEL DINAMIS (Isi nilai di bawah ini setelah menjalankan Login/Create)
+# =========================================================================
+@superToken = MASUKKAN_TOKEN_JWT_SUPER_ADMIN
+@adminToken = MASUKKAN_TOKEN_JWT_COMPANY_ADMIN
+@employeeToken = MASUKKAN_TOKEN_JWT_EMPLOYEE
+
+@tenantId = eef883f2-3080-4e82-b9cf-85f1363b5427
+@employeeId = d7586fab-6114-4283-9d6f-5ded7e655912
+@attendanceId = 76a2607b-c5ce-4a55-9631-71747f0a1cac
+
+@journalId = MASUKKAN_UUID_JURNAL
+@consentId = MASUKKAN_UUID_CONSENT
+
+### =========================================================================
+### 1. AUTENTIKASI & PROFIL (Password semua akun dummy: 123456)
+### =========================================================================
+
+# 1.1 Login Super Admin (NIK: 999999)
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "nik": "999999",
+  "password": "123456"
+}
+
+###
+# 1.2 Login Company Admin PT HadirIn (NIK: 100001)
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "nik": "100001",
+  "password": "123456",
+  "company_license": "HADIRIN-2026"
+}
+
+###
+# 1.3 Login Employee Fahmi Dzulfikar (NIK: 3518052105060001)
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "nik": "3518052105060001",
+  "password": "123456",
+  "company_license": "HADIRIN-2026"
+}
+
+###
+# 1.4 Ganti Password Sendiri (ForcePassword)
+PUT {{baseUrl}}/api/v1/auth/change-password
+Content-Type: application/json
+Authorization: Bearer {{employeeToken}}
+
+{
+  "old_password": "123456",
+  "new_password": "password_baru_123"
+}
+
+###
+# 1.5 Lihat Profil Pengguna Saat Ini
+GET {{baseUrl}}/api/v1/profile
+Authorization: Bearer {{employeeToken}}
+
+###
+# 1.6 Update Nama Lengkap Profil Sendiri
+PUT {{baseUrl}}/api/v1/profile
+Content-Type: application/json
+Authorization: Bearer {{employeeToken}}
+
+{
+  "full_name": "Fahmi Dzulfikar S.Kom"
+}
+
+### =========================================================================
+### 2. SUPER ADMIN: MANAJEMEN PERUSAHAAN / TENANT
+### =========================================================================
+
+# 2.1 Lihat Semua Perusahaan Terdaftar
+GET {{baseUrl}}/api/v1/super/tenants
+Authorization: Bearer {{superToken}}
+
+###
+# 2.2 Daftarkan Perusahaan Baru + Akun Company Admin Pertamanya Sekaligus
+POST {{baseUrl}}/api/v1/super/tenants
+Content-Type: application/json
+Authorization: Bearer {{superToken}}
+
+{
+  "company_name": "PT Maju Bersama Nganjuk",
+  "license_key": "LIC-MAJU-2026",
+  "max_users": 100,
+  "active_until": "2027-12-31T23:59:59Z",
+  "admin_nik": "3518010101900001",
+  "admin_name": "Admin Maju Bersama",
+  "admin_password": "admin123"
+}
+
+###
+# 2.3 Perpanjang Lisensi atau Ubah Kapasitas Perusahaan
+PUT {{baseUrl}}/api/v1/super/tenants/{{tenantId}}
+Content-Type: application/json
+Authorization: Bearer {{superToken}}
+
+{
+  "active_until": "2028-12-31T23:59:59Z",
+  "max_users": 150
+}
+
+### =========================================================================
+### 3. COMPANY ADMIN: PENGATURAN KANTOR & MANAJEMEN KARYAWAN
+### =========================================================================
+
+# 3.1 Lihat Pengaturan Kantor & Koordinat GPS Saat Ini
+GET {{baseUrl}}/api/v1/tenant/settings
+Authorization: Bearer {{adminToken}}
+
+###
+# 3.2 Update Koordinat GPS Kantor (Pusat Geofencing)
+PUT {{baseUrl}}/api/v1/tenant/settings
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "company_name": "PT Maju Bersama Nganjuk (Pusat)",
+  "office_lat": -7.600000,
+  "office_long": 111.900000
+}
+
+###
+# 3.3 Tambah Karyawan Baru (Provisioning)
+POST {{baseUrl}}/api/v1/employees
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "nik": "3518052105060002",
+  "full_name": "Budi Santoso",
+  "initial_password": "password123"
+}
+
+###
+# 3.4 Lihat Daftar Semua Karyawan di Perusahaan
+GET {{baseUrl}}/api/v1/employees
+Authorization: Bearer {{adminToken}}
+
+###
+# 3.5 Edit Data Karyawan atau Reset Password Karyawan
+PUT {{baseUrl}}/api/v1/employees/{{employeeId}}
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "full_name": "Budi Santoso, S.T.",
+  "reset_password": "passwordbaru123"
+}
+
+###
+# 3.6 Hapus Karyawan
+DELETE {{baseUrl}}/api/v1/employees/{{employeeId}}
+Authorization: Bearer {{adminToken}}
+
+### =========================================================================
+### 4. PRESENSI / ABSENSI (Geofencing Radius Max 50 Meter)
+### =========================================================================
+
+# 4.1 [CREATE] Check-In Absensi (Pastikan koordinat <= 50m dari office_lat/long)
+POST {{baseUrl}}/api/attendances/checkin
+Content-Type: application/json
+Authorization: Bearer {{employeeToken}}
+
+{
+  "lat": -7.600000,
+  "long": 111.900000,
+  "photo_url": "https://hadirin.com"
+}
+
+###
+# 4.2 [READ] Lihat Riwayat Absensi (Employee: milik sendiri | Admin: 1 perusahaan)
+GET {{baseUrl}}/api/attendances
+Authorization: Bearer {{employeeToken}}
+
+###
+# 4.3 [UPDATE] Check-Out Absensi
+PUT {{baseUrl}}/api/attendances/checkout/{{attendanceId}}
+Authorization: Bearer {{employeeToken}}
+
+###
+# 4.4 [DELETE] Hapus Data Absensi (Khusus Admin)
+DELETE {{baseUrl}}/api/attendances/{{attendanceId}}
+Authorization: Bearer {{adminToken}}
+
+### =========================================================================
+### 5. JURNAL KERJA HARIAN (Employee Input & Admin Verifikasi)
+### =========================================================================
+
+# 5.1 [CREATE] Tambah Jurnal Kerja Baru (Wajib menyertakan attendance_id hari ini)
+POST {{baseUrl}}/api/v1/journals
+Content-Type: application/json
+Authorization: Bearer {{employeeToken}}
+
+{
+  "attendance_id": "{{attendanceId}}",
+  "task_title": "Integrasi API Backend & Supabase",
+  "description": "Menyelesaikan seluruh endpoint REST API dan pengujian HTTP."
+}
+
+###
+# 5.2 [READ] Ambil Daftar Jurnal Kerja
+GET {{baseUrl}}/api/v1/journals
+Authorization: Bearer {{adminToken}}
+
+###
+# 5.3 [UPDATE] Verifikasi Jurnal oleh Admin (APPROVED atau REJECTED)
+PATCH {{baseUrl}}/api/v1/journals/{{journalId}}/status
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "status": "APPROVED"
+}
+
+### =========================================================================
+### 6. PENCARIAN TALENTA & PERSETUJUAN UU PDP (Lintas Tenant)
+### =========================================================================
+
+# 6.1 Admin Mencari Kandidat Berdasarkan NIK
+GET {{baseUrl}}/api/v1/talents/search?nik=20260002
+Authorization: Bearer {{adminToken}}
+
+###
+# 6.2 Admin Mengajukan Permintaan Akses Rekam Jejak (Request Consent)
+POST {{baseUrl}}/api/v1/talents/consent
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "user_id": "{{employeeId}}"
+}
+
+###
+# 6.3 Karyawan Melihat Daftar Permintaan Consent yang Masuk
+GET {{baseUrl}}/api/v1/talents/my-consents
+Authorization: Bearer {{employeeToken}}
+
+###
+# 6.4 Karyawan Menyetujui / Menolak Permintaan Consent (APPROVED / REJECTED)
+PATCH {{baseUrl}}/api/v1/talents/consent/{{consentId}}
+Content-Type: application/json
+Authorization: Bearer {{employeeToken}}
+
+{
+  "status": "APPROVED"
+}
+
+###
+# 6.5 Admin Melihat Portofolio Kandidat (Hanya berhasil jika sudah APPROVED)
+GET {{baseUrl}}/api/v1/talents/{{employeeId}}/portfolio
+Authorization: Bearer {{adminToken}}
+
+### =========================================================================
+### 7. STATISTIK DASHBOARD (Otomatis menyesuaikan Role dari Token)
+### =========================================================================
+
+# 7.1 Ambil Ringkasan Statistik Dashboard
+GET {{baseUrl}}/api/v1/dashboard/summary
+Authorization: Bearer {{adminToken}}

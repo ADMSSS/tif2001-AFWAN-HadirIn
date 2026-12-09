@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Eye,
   KeyRound,
@@ -99,7 +101,10 @@ export function AdminKaryawan({ session }) {
   const { now } = useClock();
 
   const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
   const [filter, setFilter] = useState('semua');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(6);
   const [nik, setNik] = useState('');
   const [fullName, setFullName] = useState('');
   const [position, setPosition] = useState('');
@@ -107,6 +112,15 @@ export function AdminKaryawan({ session }) {
   const [cred, setCred] = useState(null);
   const [detailId, setDetailId] = useState(null);
   const [confirm, setConfirm] = useState(null);
+
+  // Debounced search (300ms) sesuai standar Sprint 2 Bagian 1.1
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQ(q.trim().toLowerCase());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [q]);
 
   const staff = useMemo(
     () => users.filter((u) => u.role === 'karyawan'),
@@ -134,7 +148,7 @@ export function AdminKaryawan({ session }) {
   }, [staff, attendances, journals, from, today]);
 
   const list = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = debouncedQ;
     return staff
       .filter((u) => {
         if (filter === 'aktif' && !(u.active && !u.mustChangePassword))
@@ -154,7 +168,14 @@ export function AdminKaryawan({ session }) {
           Number(b.active) - Number(a.active) ||
           a.fullName.localeCompare(b.fullName, 'id')
       );
-  }, [staff, q, filter]);
+  }, [staff, debouncedQ, filter]);
+
+  // Paginasi data karyawan (Offset = (Page - 1) * Limit)
+  const totalRows = list.length;
+  const totalPages = Math.max(1, Math.ceil(totalRows / limit));
+  const currentPage = Math.min(page, totalPages);
+  const offset = (currentPage - 1) * limit;
+  const pagedList = list.slice(offset, offset + limit);
 
   const submit = (e) => {
     e.preventDefault();
@@ -255,7 +276,10 @@ export function AdminKaryawan({ session }) {
                   key={k}
                   type="button"
                   aria-pressed={filter === k}
-                  onClick={() => setFilter(k)}
+                  onClick={() => {
+                    setFilter(k);
+                    setPage(1);
+                  }}
                   className={`px-3 py-2 font-mono text-[11px] uppercase tracking-widest whitespace-nowrap transition-colors cursor-pointer ${
                     filter === k
                       ? 'bg-foreground text-accent'
@@ -275,8 +299,9 @@ export function AdminKaryawan({ session }) {
               text="Ubah kata kunci atau filter status."
             />
           ) : (
-            <ul className="grid sm:grid-cols-2 gap-3">
-              {list.map((u) => {
+            <>
+              <ul className="grid sm:grid-cols-2 gap-3">
+                {pagedList.map((u) => {
                 const p = perf.get(u.id);
                 return (
                   <li
@@ -367,7 +392,57 @@ export function AdminKaryawan({ session }) {
                   </li>
                 );
               })}
-            </ul>
+              </ul>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-2 border-foreground rounded-md bg-card px-4 py-3">
+                <div className="flex items-center gap-3 text-xs font-mono">
+                  <span>
+                    Menampilkan <b>{offset + 1}</b>–
+                    <b>{Math.min(offset + limit, totalRows)}</b> dari{' '}
+                    <b>{totalRows}</b> karyawan
+                  </span>
+                  <label className="inline-flex items-center gap-1.5">
+                    <span>Limit:</span>
+                    <select
+                      value={limit}
+                      onChange={(e) => {
+                        setLimit(Number(e.target.value));
+                        setPage(1);
+                      }}
+                      className="border border-foreground rounded bg-background px-1.5 py-0.5 font-bold"
+                    >
+                      {[6, 12, 24].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="size-4" /> Sebelumnya
+                  </Btn>
+                  <span className="font-mono text-xs font-bold px-2 tabular-nums">
+                    Halaman {currentPage} / {totalPages}
+                  </span>
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    disabled={currentPage >= totalPages}
+                    onClick={() =>
+                      setPage((p) => Math.min(totalPages, p + 1))
+                    }
+                  >
+                    Berikutnya <ChevronRight className="size-4" />
+                  </Btn>
+                </div>
+              </div>
+            </>
           )}
         </div>
 

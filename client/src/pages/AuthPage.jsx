@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { Crown, UserCheck } from 'lucide-react';
-import { z } from 'zod';
 import InputText from '../components/InputText';
 import PrimaryButton from '../components/PrimaryButton';
 import { authService } from '../services/api';
+import {
+  tenantLoginSchema,
+  superAdminLoginSchema,
+} from '../utils/validators';
 
 /**
  * Wordmark - 1:1 dengan komponen Wordmark pada figma desain/src/app/component/ui.tsx
@@ -26,21 +29,6 @@ function Wordmark({ dark = false, className = 'text-2xl' }) {
     </div>
   );
 }
-
-// ─── Skema Validasi Zod ──────────────────────────────────────────────────────
-const tenantLoginSchema = z.object({
-  companyCode: z.string().min(1, 'Kode perusahaan wajib diisi.'),
-  nik: z
-    .string()
-    .min(1, 'NIK wajib diisi.')
-    .regex(/^\d{16}$/, 'NIK harus terdiri dari 16 digit angka.'),
-  password: z.string().min(1, 'Kata sandi wajib diisi.'),
-});
-
-const superAdminLoginSchema = z.object({
-  username: z.string().min(1, 'Username wajib diisi.'),
-  password: z.string().min(1, 'Kata sandi wajib diisi.'),
-});
 
 /**
  * AuthPage - Halaman Login proporsional sesuai screenshot Figma:

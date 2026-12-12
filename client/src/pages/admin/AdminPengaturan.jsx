@@ -107,9 +107,9 @@ export function AdminPengaturan({ session }) {
     changes.push(`Toleransi diubah ${tenant.graceMin} → ${f.graceMin} menit`);
   const dirty = changes.length > 0;
 
-  const save = () => {
+  const save = async () => {
     if (!valid || !dirty) return;
-    updateTenant(
+    await updateTenant(
       tenantId,
       {
         office: {

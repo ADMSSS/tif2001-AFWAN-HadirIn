@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { Crown, UserCheck } from 'lucide-react';
-import { z } from 'zod';
 import InputText from '../components/InputText';
 import PrimaryButton from '../components/PrimaryButton';
 import { authService } from '../services/api';
+import {
+  tenantLoginSchema,
+  superAdminLoginSchema,
+} from '../utils/validators';
 
 /**
  * Wordmark - 1:1 dengan komponen Wordmark pada figma desain/src/app/component/ui.tsx
@@ -27,21 +30,6 @@ function Wordmark({ dark = false, className = 'text-2xl' }) {
   );
 }
 
-// ─── Skema Validasi Zod ──────────────────────────────────────────────────────
-const tenantLoginSchema = z.object({
-  companyCode: z.string().min(1, 'Kode perusahaan wajib diisi.'),
-  nik: z
-    .string()
-    .min(1, 'NIK wajib diisi.')
-    .regex(/^\d{16}$/, 'NIK harus terdiri dari 16 digit angka.'),
-  password: z.string().min(1, 'Kata sandi wajib diisi.'),
-});
-
-const superAdminLoginSchema = z.object({
-  username: z.string().min(1, 'Username wajib diisi.'),
-  password: z.string().min(1, 'Kata sandi wajib diisi.'),
-});
-
 /**
  * AuthPage - Halaman Login proporsional sesuai screenshot Figma:
  * - Header + Judul + Seluruh Input + Tombol Masuk muat dalam 1 layar (100vh) tanpa scroll
@@ -49,7 +37,7 @@ const superAdminLoginSchema = z.object({
  */
 const AuthPage = ({ onAuth }) => {
   const [superMode, setSuperMode] = useState(false);
-  const [code, setCode] = useState('NLG');
+  const [code, setCode] = useState('');
   const [nik, setNik] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
@@ -115,10 +103,11 @@ const AuthPage = ({ onAuth }) => {
         localStorage.setItem('hadirin_token', token);
       }
       if (onAuth) {
-        const apiUser = response?.data?.user || response?.data || {};
+        const apiUser = response?.user || response?.data?.user || response?.data || {};
         onAuth({
           userId: apiUser.id,
-          role: apiUser.role || (superMode ? 'super' : 'karyawan'),
+          tenantId: apiUser.tenant_id || apiUser.tenantId,
+          role: apiUser.role || (superMode ? 'SUPER_ADMIN' : 'EMPLOYEE'),
           name: apiUser.full_name || apiUser.fullName || apiUser.name,
           nik: apiUser.nik || (superMode ? undefined : parsed.data.nik),
           position: apiUser.position,
@@ -132,15 +121,10 @@ const AuthPage = ({ onAuth }) => {
           : `Autentikasi ruang kerja (${parsed.data.companyCode}) berhasil.`
       );
     } catch (apiError) {
-      // Jika server backend lokal belum menyala, sesuaikan akun berdasarkan NIK yang diinput
-      if (!apiError?.response && onAuth) {
-        onAuth({
-          role: superMode ? 'super' : undefined,
-          nik: superMode ? undefined : parsed.data.nik,
-          password: parsed.data.password,
-          username: superMode ? parsed.data.username : undefined,
-          companyCode: superMode ? undefined : parsed.data.companyCode,
-        });
+      if (!apiError?.response) {
+        setErr(
+          'Server REST API tidak dapat dijangkau. Pastikan backend aktif dan VITE_API_BASE_URL sudah benar.'
+        );
         return;
       }
       setErr(

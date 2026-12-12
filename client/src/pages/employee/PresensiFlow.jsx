@@ -111,6 +111,23 @@ function CameraScreen({ onCancel, onShot, sending }) {
     onShot(dataUrl);
   };
 
+  const handleFilePick = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const validation = validatePhotoDataUrl(dataUrl);
+      if (!validation.ok) {
+        setPhotoErr(validation.error);
+        return;
+      }
+      setPhotoErr('');
+      onShot(dataUrl);
+    };
+    reader.readAsDataURL(file);
+  };
+
   return (
     <div
       role="dialog"
@@ -171,6 +188,16 @@ function CameraScreen({ onCancel, onShot, sending }) {
                 <Btn variant="accent" size="sm" onClick={retryCamera}>
                   <RefreshCw size={14} /> Coba lagi
                 </Btn>
+                <label className="inline-flex items-center justify-center gap-1.5 border-2 border-background rounded-md px-3 py-2 text-xs font-mono uppercase tracking-widest cursor-pointer hover:bg-background hover:text-foreground transition-colors">
+                  Unggah berkas foto (JPEG/PNG/WebP)
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleFilePick}
+                    disabled={sending}
+                    className="sr-only"
+                  />
+                </label>
               </div>
             </div>
           )}

@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   client:
-    name: Client (lint & build)
+    name: Client (lint, test & build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -36,6 +36,9 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: Unit Test
+        run: npm test -- --reporter=verbose
 
       - name: Build
         run: npm run build

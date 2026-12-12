@@ -17,7 +17,7 @@ export function ForcePassword({ session }) {
 
   if (!user?.mustChangePassword) return null;
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     if (a.length < 8) {
       return setErr('Sandi baru minimal 8 karakter.');
@@ -32,7 +32,10 @@ export function ForcePassword({ session }) {
       return setErr('Konfirmasi sandi tidak cocok.');
     }
     setErr('');
-    changePassword(user.id, a);
+    const res = await changePassword(user.id, a);
+    if (res && !res.ok) {
+      setErr(res.error || 'Gagal menyimpan kata sandi baru.');
+    }
   };
 
   return (

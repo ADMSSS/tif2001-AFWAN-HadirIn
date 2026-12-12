@@ -49,7 +49,7 @@ const superAdminLoginSchema = z.object({
  */
 const AuthPage = ({ onAuth }) => {
   const [superMode, setSuperMode] = useState(false);
-  const [code, setCode] = useState('NLG');
+  const [code, setCode] = useState('');
   const [nik, setNik] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
@@ -115,10 +115,11 @@ const AuthPage = ({ onAuth }) => {
         localStorage.setItem('hadirin_token', token);
       }
       if (onAuth) {
-        const apiUser = response?.data?.user || response?.data || {};
+        const apiUser = response?.user || response?.data?.user || response?.data || {};
         onAuth({
           userId: apiUser.id,
-          role: apiUser.role || (superMode ? 'super' : 'karyawan'),
+          tenantId: apiUser.tenant_id || apiUser.tenantId,
+          role: apiUser.role || (superMode ? 'SUPER_ADMIN' : 'EMPLOYEE'),
           name: apiUser.full_name || apiUser.fullName || apiUser.name,
           nik: apiUser.nik || (superMode ? undefined : parsed.data.nik),
           position: apiUser.position,
@@ -132,15 +133,10 @@ const AuthPage = ({ onAuth }) => {
           : `Autentikasi ruang kerja (${parsed.data.companyCode}) berhasil.`
       );
     } catch (apiError) {
-      // Jika server backend lokal belum menyala, sesuaikan akun berdasarkan NIK yang diinput
-      if (!apiError?.response && onAuth) {
-        onAuth({
-          role: superMode ? 'super' : undefined,
-          nik: superMode ? undefined : parsed.data.nik,
-          password: parsed.data.password,
-          username: superMode ? parsed.data.username : undefined,
-          companyCode: superMode ? undefined : parsed.data.companyCode,
-        });
+      if (!apiError?.response) {
+        setErr(
+          'Server REST API tidak dapat dijangkau. Pastikan backend aktif dan VITE_API_BASE_URL sudah benar.'
+        );
         return;
       }
       setErr(

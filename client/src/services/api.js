@@ -73,6 +73,23 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const reqUrl = String(error?.config?.url || '');
+    if (status === 401 && !reqUrl.includes('/auth/login')) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('hadirin_token');
+      localStorage.removeItem('user');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('hadirin:unauthorized'));
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 export const authService = {
   /**
    * Login Karyawan & Admin Perusahaan (Multi-Tenant B2B)
@@ -89,6 +106,7 @@ export const authService = {
     const userObj = response.data?.user || response.data?.data || {};
     if (response.data?.token) {
       localStorage.setItem('token', response.data.token);
+      localStorage.setItem('hadirin_token', response.data.token);
       localStorage.setItem('user', JSON.stringify(userObj));
     }
     return response.data;
@@ -109,6 +127,7 @@ export const authService = {
     };
     if (response.data?.token) {
       localStorage.setItem('token', response.data.token);
+      localStorage.setItem('hadirin_token', response.data.token);
       localStorage.setItem('user', JSON.stringify(userObj));
     }
     return response.data;
@@ -211,6 +230,11 @@ export const attendanceService = {
     });
     return response.data;
   },
+
+  deleteAttendance: async (attendanceId) => {
+    const response = await api.delete(`/attendances/${attendanceId}`);
+    return response.data;
+  },
 };
 
 export const journalService = {
@@ -262,9 +286,10 @@ export const journalService = {
     return response.data;
   },
 
-  bulkApproveJournals: async (journalIds) => {
+  bulkApproveJournals: async (journalIds, status = 'APPROVED') => {
     const response = await api.patch('/journals/bulk-approve', {
       journal_ids: journalIds,
+      status,
     });
     return response.data;
   },
@@ -293,13 +318,31 @@ export const employeeService = {
     return response.data;
   },
 
+  updateEmployee: async (userId, { fullName, nik, position, department }) => {
+    const response = await api.put(`/employees/${userId}`, {
+      ...(fullName !== undefined ? { full_name: fullName } : {}),
+      ...(nik !== undefined ? { nik } : {}),
+      ...(position !== undefined ? { position } : {}),
+      ...(department !== undefined ? { department } : {}),
+    });
+    return response.data;
+  },
+
+  deleteEmployee: async (userId) => {
+    const response = await api.delete(`/employees/${userId}`);
+    return response.data;
+  },
+
   resetPassword: async (userId) => {
     const response = await api.post(`/employees/${userId}/reset-password`);
     return response.data;
   },
 
   setUserActive: async (userId, active) => {
-    const response = await api.patch(`/employees/${userId}/status`, { active });
+    const response = await api.patch(`/employees/${userId}/status`, {
+      is_active: active,
+      active,
+    });
     return response.data;
   },
 };
@@ -355,9 +398,17 @@ export const tenantService = {
     return response.data;
   },
 
-  extendLicense: async (tenantId, months) => {
+  extendLicense: async (tenantId, months, maxUsers) => {
     const response = await api.patch(`/super/tenants/${tenantId}/extend`, {
       months,
+      ...(maxUsers !== undefined ? { max_users: maxUsers } : {}),
+    });
+    return response.data;
+  },
+
+  setSuperTenantStatus: async (tenantId, suspended) => {
+    const response = await api.patch(`/super/tenants/${tenantId}/status`, {
+      suspended,
     });
     return response.data;
   },

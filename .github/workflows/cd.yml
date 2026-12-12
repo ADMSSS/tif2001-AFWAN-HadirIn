@@ -1,0 +1,85 @@
+name: Continuous Deployment (CD)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-client-pwa:
+    name: Build Client Web/PWA Production Bundle
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        run: npm ci
+
+      - name: Lint client source
+        run: npm run lint
+
+      - name: Build production Web/PWA bundle
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL || 'https://hadirin-api.onrender.com/api/v1' }}
+        run: npm run build
+
+      - name: Upload production dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hadirin-client-pwa-dist
+          path: client/dist
+          retention-days: 14
+
+  deploy-vercel-frontend:
+    name: Deploy Frontend to Vercel Production
+    needs: build-client-pwa
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Vercel Production Deploy Hook
+        env:
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$VERCEL_DEPLOY_HOOK" ]; then
+            curl --fail --silent --show-error -X POST "$VERCEL_DEPLOY_HOOK"
+            echo "Vercel production deployment triggered."
+          else
+            echo "VERCEL_DEPLOY_HOOK belum diisi; Vercel Git Integration otomatis menangani deploy cabang main."
+          fi
+
+  deploy-render-backend:
+    name: Deploy Backend API to Render Free-Tier
+    needs: build-client-pwa
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Backend Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$RENDER_DEPLOY_HOOK" ]; then
+            curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK"
+            echo "Render backend deployment triggered."
+          else
+            echo "RENDER_DEPLOY_HOOK belum disetel pada GitHub Secrets; melewati trigger manual Render."
+          fi

@@ -24,7 +24,7 @@ const TASK = {
 
 export function AdminJurnal({ session }) {
   const { users, attendances, journals } = useScoped(session.tenantId);
-  const { reviewJournal } = useStore();
+  const { reviewJournal, bulkApproveJournals } = useStore();
   const [seg, setSeg] = useState('menunggu');
   const [userId, setUserId] = useState('semua');
   const [open, setOpen] = useState(null);
@@ -70,7 +70,7 @@ export function AdminJurnal({ session }) {
     setErr('');
   };
 
-  const submit = (j) => {
+  const submit = async (j) => {
     if (!open) return;
     if (open.mode === 'ditolak' && note.trim().length < 5) {
       setErr(
@@ -78,14 +78,15 @@ export function AdminJurnal({ session }) {
       );
       return;
     }
-    reviewJournal(j.id, open.mode, note, session.name);
+    await reviewJournal(j.id, open.mode, note, session.name);
     setOpen(null);
   };
 
-  const approveAll = () => {
-    pendingShown.forEach((j) =>
-      reviewJournal(j.id, 'disetujui', '', session.name)
-    );
+  const approveAll = async () => {
+    const ids = pendingShown.map((j) => j.id);
+    if (ids.length > 0) {
+      await bulkApproveJournals(ids);
+    }
     setBulk(false);
   };
 

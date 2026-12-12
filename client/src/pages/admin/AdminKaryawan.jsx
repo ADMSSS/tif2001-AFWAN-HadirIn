@@ -7,13 +7,17 @@ import {
   Eye,
   KeyRound,
   Lock,
+  Pencil,
   Search,
   ShieldAlert,
+  Trash2,
   UserCheck,
   UserPlus,
   UserX,
   X,
 } from 'lucide-react';
+import { employeeService } from '../../services/api';
+import { normalizeUser } from '../../utils/normalizers';
 import {
   addDaysDate,
   dateKey,
@@ -97,7 +101,13 @@ function CopyRow({ label, value }) {
 export function AdminKaryawan({ session }) {
   const tenantId = session.tenantId;
   const { tenant, users, attendances, journals } = useScoped(tenantId);
-  const { createEmployee, resetPassword, setUserActive } = useStore();
+  const {
+    createEmployee,
+    updateEmployee,
+    deleteEmployee,
+    resetPassword,
+    setUserActive,
+  } = useStore();
   const { now } = useClock();
 
   const [q, setQ] = useState('');
@@ -105,6 +115,10 @@ export function AdminKaryawan({ session }) {
   const [filter, setFilter] = useState('semua');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(6);
+  const [serverRows, setServerRows] = useState(null);
+  const [serverMeta, setServerMeta] = useState({ totalRows: 0, totalPages: 1 });
+  const [listLoading, setListLoading] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const [nik, setNik] = useState('');
   const [fullName, setFullName] = useState('');
   const [position, setPosition] = useState('');
@@ -112,15 +126,64 @@ export function AdminKaryawan({ session }) {
   const [cred, setCred] = useState(null);
   const [detailId, setDetailId] = useState(null);
   const [confirm, setConfirm] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
+  const [editError, setEditError] = useState('');
 
-  // Debounced search (300ms) sesuai standar Sprint 2 Bagian 1.1
+  // Debounced search (300ms) -> memicu query server-side GET /api/v1/employees
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedQ(q.trim().toLowerCase());
+      setDebouncedQ(q.trim());
       setPage(1);
     }, 300);
     return () => clearTimeout(timer);
   }, [q]);
+
+  useEffect(() => {
+    let active = true;
+    const statusParam =
+      filter === 'aktif'
+        ? 'active'
+        : filter === 'nonaktif'
+          ? 'inactive'
+          : '';
+    const fetchEmployees = async () => {
+      try {
+        const res = await employeeService.getEmployees({
+          search: debouncedQ,
+          status: statusParam,
+          page,
+          limit,
+        });
+        if (!active) return;
+        const mapped = (res?.data || [])
+          .map(normalizeUser)
+          .filter((u) => u && u.role === 'karyawan');
+        const filtered =
+          filter === 'wajib'
+            ? mapped.filter((u) => u.active && u.mustChangePassword)
+            : mapped;
+        setServerRows(filtered);
+        setServerMeta({
+          totalRows: Number(
+            res?.totalRows ?? res?.pagination?.totalRows ?? filtered.length
+          ),
+          totalPages: Math.max(
+            1,
+            Number(res?.totalPages ?? res?.pagination?.totalPages ?? 1)
+          ),
+        });
+      } catch {
+        if (!active) return;
+        setServerRows(null);
+      } finally {
+        if (active) setListLoading(false);
+      }
+    };
+    fetchEmployees();
+    return () => {
+      active = false;
+    };
+  }, [debouncedQ, filter, page, limit, reloadTick]);
 
   const staff = useMemo(
     () => users.filter((u) => u.role === 'karyawan'),
@@ -148,7 +211,8 @@ export function AdminKaryawan({ session }) {
   }, [staff, attendances, journals, from, today]);
 
   const list = useMemo(() => {
-    const needle = debouncedQ;
+    if (serverRows !== null) return serverRows;
+    const needle = debouncedQ.toLowerCase();
     return staff
       .filter((u) => {
         if (filter === 'aktif' && !(u.active && !u.mustChangePassword))
@@ -168,18 +232,22 @@ export function AdminKaryawan({ session }) {
           Number(b.active) - Number(a.active) ||
           a.fullName.localeCompare(b.fullName, 'id')
       );
-  }, [staff, debouncedQ, filter]);
+  }, [serverRows, staff, debouncedQ, filter]);
 
-  // Paginasi data karyawan (Offset = (Page - 1) * Limit)
-  const totalRows = list.length;
-  const totalPages = Math.max(1, Math.ceil(totalRows / limit));
+  // Paginasi server-side (Offset = (Page - 1) * Limit)
+  const totalRows = serverRows !== null ? serverMeta.totalRows : list.length;
+  const totalPages =
+    serverRows !== null
+      ? serverMeta.totalPages
+      : Math.max(1, Math.ceil(totalRows / limit));
   const currentPage = Math.min(page, totalPages);
   const offset = (currentPage - 1) * limit;
-  const pagedList = list.slice(offset, offset + limit);
+  const pagedList =
+    serverRows !== null ? list : list.slice(offset, offset + limit);
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    const res = createEmployee(
+    const res = await createEmployee(
       tenantId,
       { nik: nik.trim(), fullName, position },
       session.name
@@ -198,23 +266,47 @@ export function AdminKaryawan({ session }) {
     setNik('');
     setFullName('');
     setPosition('');
+    setReloadTick((t) => t + 1);
   };
 
-  const runConfirm = () => {
+  const submitEdit = async (e) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    if (editTarget.fullName.trim().length < 3) {
+      setEditError('Nama lengkap minimal 3 karakter.');
+      return;
+    }
+    const res = await updateEmployee(editTarget.id, {
+      fullName: editTarget.fullName.trim(),
+      position: editTarget.position.trim() || 'Staf Operasional',
+    });
+    if (!res.ok) {
+      setEditError(res.error);
+      return;
+    }
+    setEditError('');
+    setEditTarget(null);
+    setReloadTick((t) => t + 1);
+  };
+
+  const runConfirm = async () => {
     if (!confirm) return;
     const { user, action } = confirm;
     if (action === 'reset') {
-      const password = resetPassword(user.id, session.name);
+      const password = await resetPassword(user.id, session.name);
       setCred({
         name: user.fullName,
         nik: user.nik,
         password,
         kind: 'reset',
       });
+    } else if (action === 'hapus') {
+      await deleteEmployee(user.id);
     } else {
-      setUserActive(user.id, action === 'aktif', session.name);
+      await setUserActive(user.id, action === 'aktif', session.name);
     }
     setConfirm(null);
+    setReloadTick((t) => t + 1);
   };
 
   const detail = detailId ? staff.find((u) => u.id === detailId) : undefined;
@@ -292,7 +384,13 @@ export function AdminKaryawan({ session }) {
             </div>
           </div>
 
-          {list.length === 0 ? (
+          {listLoading && list.length === 0 ? (
+            <Empty
+              icon={<Search className="size-8" />}
+              title="Memuat data karyawan dari server..."
+              text="Mengambil daftar karyawan aktif dari Cloud Database."
+            />
+          ) : list.length === 0 ? (
             <Empty
               icon={<Search className="size-8" />}
               title="Tidak ada karyawan yang cocok"
@@ -351,6 +449,22 @@ export function AdminKaryawan({ session }) {
                         <Eye className="size-4" />
                         Detail
                       </Btn>
+                      <Btn
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setEditError('');
+                          setEditTarget({
+                            id: u.id,
+                            fullName: u.fullName,
+                            position: u.position,
+                            nik: u.nik,
+                          });
+                        }}
+                      >
+                        <Pencil className="size-4" />
+                        Ubah
+                      </Btn>
                       {u.active && (
                         <Btn
                           size="sm"
@@ -388,6 +502,14 @@ export function AdminKaryawan({ session }) {
                           Aktifkan
                         </Btn>
                       )}
+                      <Btn
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setConfirm({ user: u, action: 'hapus' })}
+                      >
+                        <Trash2 className="size-4" />
+                        Hapus
+                      </Btn>
                     </div>
                   </li>
                 );
@@ -533,7 +655,64 @@ export function AdminKaryawan({ session }) {
         </div>
       </div>
 
-      {/* Modal Konfirmasi Reset Sandi / Nonaktifkan / Aktifkan */}
+      {/* Modal Edit Karyawan (PUT /api/v1/employees/:id) */}
+      {editTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-foreground/70 grid place-items-center p-4"
+        >
+          <form
+            onSubmit={submitEdit}
+            className="w-full max-w-md border-2 border-foreground rounded-md bg-card p-6 shadow-[8px_8px_0_0_#111611] space-y-4"
+          >
+            <h2 className="font-display text-2xl font-extrabold">
+              Ubah data karyawan
+            </h2>
+            <p className="font-mono text-xs text-muted-foreground">
+              NIK: {maskNik(editTarget.nik)}
+            </p>
+            <Field label="Nama lengkap">
+              <input
+                value={editTarget.fullName}
+                onChange={(e) =>
+                  setEditTarget((s) => ({ ...s, fullName: e.target.value }))
+                }
+                className={inputCls}
+              />
+            </Field>
+            <Field label="Jabatan">
+              <input
+                value={editTarget.position}
+                onChange={(e) =>
+                  setEditTarget((s) => ({ ...s, position: e.target.value }))
+                }
+                className={inputCls}
+              />
+            </Field>
+            {editError && (
+              <p
+                role="alert"
+                className="border-2 border-foreground bg-destructive text-destructive-foreground rounded-md px-3 py-2 text-sm font-bold"
+              >
+                {editError}
+              </p>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <Btn
+                type="button"
+                variant="ghost"
+                onClick={() => setEditTarget(null)}
+              >
+                Batal
+              </Btn>
+              <Btn type="submit">Simpan perubahan</Btn>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Reset Sandi / Nonaktifkan / Aktifkan / Hapus */}
       {confirm && (
         <div
           role="dialog"
@@ -544,13 +723,17 @@ export function AdminKaryawan({ session }) {
             <h2 className="font-display text-2xl font-extrabold">
               {confirm.action === 'reset'
                 ? 'Reset sandi?'
-                : confirm.action === 'nonaktif'
-                  ? 'Nonaktifkan akun?'
-                  : 'Aktifkan kembali?'}
+                : confirm.action === 'hapus'
+                  ? 'Hapus akun permanen?'
+                  : confirm.action === 'nonaktif'
+                    ? 'Nonaktifkan akun?'
+                    : 'Aktifkan kembali?'}
             </h2>
             <p className="text-sm text-muted-foreground mt-2">
               {confirm.action === 'reset' &&
                 `Sandi baru acak dibuat untuk ${confirm.user.fullName}; sandi lama tidak berlaku dan karyawan wajib menggantinya saat login.`}
+              {confirm.action === 'hapus' &&
+                `Akun ${confirm.user.fullName} akan dihapus permanen dari database perusahaan (DELETE /api/v1/employees/${confirm.user.id}).`}
               {confirm.action === 'nonaktif' &&
                 `${confirm.user.fullName} tidak bisa login lagi. Riwayat presensi dan jurnal tetap tersimpan, dan kuota lisensi dibebaskan.`}
               {confirm.action === 'aktif' &&
@@ -561,7 +744,11 @@ export function AdminKaryawan({ session }) {
                 Batal
               </Btn>
               <Btn
-                variant={confirm.action === 'nonaktif' ? 'danger' : 'primary'}
+                variant={
+                  confirm.action === 'nonaktif' || confirm.action === 'hapus'
+                    ? 'danger'
+                    : 'primary'
+                }
                 onClick={runConfirm}
               >
                 Ya, lanjutkan

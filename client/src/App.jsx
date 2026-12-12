@@ -275,41 +275,57 @@ function AppContent() {
     return <AuthPage onAuth={handleAuth} />;
   }
 
+  const allowedPages =
+    session.role === 'super'
+      ? ['dasbor', 'tenant']
+      : session.role === 'admin'
+        ? ['dasbor', 'karyawan', 'rekap', 'jurnal', 'talenta', 'pengaturan']
+        : ['dasbor', 'jurnal', 'presensi', 'profil'];
+  const activePage = allowedPages.includes(page) ? page : 'dasbor';
+
   return (
     <Shell
       session={session}
-      page={page}
+      page={activePage}
       onNavigate={setPage}
       onLogout={handleLogout}
     >
+      {page !== activePage && (
+        <div
+          role="status"
+          className="mb-4 border-2 border-foreground bg-secondary rounded-md px-4 py-2 text-xs font-mono"
+        >
+          Rute tidak tersedia untuk peran {session.role}; dialihkan ke dasbor.
+        </div>
+      )}
       {session.role === 'super' ? (
         <>
-          {page === 'dasbor' && <SuperDashboard onNavigate={setPage} />}
-          {page === 'tenant' && <SuperTenant />}
+          {activePage === 'dasbor' && <SuperDashboard onNavigate={setPage} />}
+          {activePage === 'tenant' && <SuperTenant />}
         </>
       ) : session.role === 'admin' ? (
         <>
-          {page === 'dasbor' && (
+          {activePage === 'dasbor' && (
             <AdminDashboard session={session} onNavigate={setPage} />
           )}
-          {page === 'karyawan' && <AdminKaryawan session={session} />}
-          {page === 'rekap' && <AdminRekap session={session} />}
-          {page === 'jurnal' && <AdminJurnal session={session} />}
-          {page === 'talenta' && <AdminTalenta session={session} />}
-          {page === 'pengaturan' && <AdminPengaturan session={session} />}
+          {activePage === 'karyawan' && <AdminKaryawan session={session} />}
+          {activePage === 'rekap' && <AdminRekap session={session} />}
+          {activePage === 'jurnal' && <AdminJurnal session={session} />}
+          {activePage === 'talenta' && <AdminTalenta session={session} />}
+          {activePage === 'pengaturan' && <AdminPengaturan session={session} />}
         </>
       ) : (
         <>
-          {page === 'dasbor' && (
+          {activePage === 'dasbor' && (
             <EmployeeDashboard session={session} onNavigate={setPage} />
           )}
-          {page === 'jurnal' && (
+          {activePage === 'jurnal' && (
             <EmployeeJurnal session={session} onNavigate={setPage} />
           )}
-          {page === 'presensi' && (
+          {activePage === 'presensi' && (
             <EmployeePresensi session={session} onNavigate={setPage} />
           )}
-          {page === 'profil' && <EmployeeProfil session={session} />}
+          {activePage === 'profil' && <EmployeeProfil session={session} />}
         </>
       )}
       <ForcePassword session={session} />

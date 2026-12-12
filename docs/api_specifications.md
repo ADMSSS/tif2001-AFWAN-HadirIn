@@ -1,94 +1,171 @@
-# API Specifications — HadirIn B2B Multi-Tenant (v1)
+# API Specifications — HadirIn B2B Multi-Tenant (v1.0.0)
 
-Dokumen kontrak REST API resmi antara **Frontend (`client/src/services/api.js`)** dan **Backend (`server/server.js`)** untuk platform **HadirIn B2B Multi-Tenant** (Karyawan, Admin Perusahaan/HRD, dan Super Admin Platform).
+Dokumen kontrak RESTful API resmi antara **Frontend (`client/src/services/api.js`)** dan **Backend (`server/server.js`)** untuk platform **HadirIn B2B Multi-Tenant** (Karyawan `EMPLOYEE`, Admin Perusahaan `COMPANY_ADMIN`, dan Super Admin Platform `SUPER_ADMIN`). Seluruh nama kolom dan payload JSON pada dokumen ini diselaraskan penuh dengan skema PostgreSQL pada `docs/database_schema.sql` dan diagram ERD `docs/database_schema.png`.
 
 ---
 
 ## 1. Konfigurasi Lingkungan & Standar Umum
 
 - **Backend Base URL (Local):** `http://localhost:5000/api/v1`
-- **Database & Storage Provider:** Supabase PostgreSQL + Supabase Storage (Bucket `attendance-photos`)
-- **Autentikasi:** Bearer JWT (`Authorization: Bearer <token>`)
-- **Isolasi Data Multi-Tenant:** Seluruh kueri non-Super Admin otomatis dibatasi oleh `tenant_id` dari payload JWT.
-- **Standar Pencarian, Filter & Paginasi Server-Side (Sprint 2):**
-  - Parameter query standar pada endpoint `GET` daftar data: `?search=<keyword>&status=<status>&page=1&limit=10`
+- **Database & Storage Provider:** Supabase PostgreSQL (5 tabel: `tenants`, `users`, `attendances`, `work_journals`, `talent_consents`) + Supabase Storage (Bucket `attendance-photos`)
+- **Autentikasi:** Bearer JWT (`Authorization: Bearer <token>`) bertanda tangan `JWT_SECRET` (HS256, kedaluwarsa 1 hari)
+- **Isolasi Data Multi-Tenant:** Seluruh kueri `COMPANY_ADMIN` dan `EMPLOYEE` otomatis dibatasi oleh `tenant_id` dari payload JWT.
+- **Standar Pencarian, Filter & Paginasi Server-Side:**
+  - Parameter query standar pada endpoint `GET`: `?search=<keyword>&status=<status>&page=1&limit=10`
   - Rumus posisi awal: `Offset = (Page - 1) * Limit`
-  - Metadata respons paginasi wajib:
-    ```json
+- **Standar Unggah Media Foto Wajah Presensi:**
+  - Menggunakan `multipart/form-data` dengan field `photo` (`multer.memoryStorage()` tanpa penyimpanan disk lokal), validasi ukuran maksimal **2 MB** dan tipe MIME **`image/jpeg`, `image/png`, `image/webp`**, lalu URL publik disimpan pada kolom `attendances.photo_url`.
+
+---
+
+## 2. Daftar Lengkap Endpoint RESTful API
+
+### 2.1 Modul Autentikasi & Profil
+| Method | Endpoint | Peran | Kolom DB Terkait | Deskripsi |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/auth/login` | Publik | `users`, `tenants` | Login menggunakan `company_license` + `nik` + `password` (atau tanpa `company_license` untuk `SUPER_ADMIN`). Memverifikasi `users.password_hash` via `bcrypt`. |
+| `PUT` | `/api/v1/auth/change-password` | Semua Role | `users` | Memperbarui `password_hash` setelah verifikasi sandi lama. |
+| `GET` / `PUT` | `/api/v1/profile` | `EMPLOYEE`, `COMPANY_ADMIN` | `users`, `tenants` | Mengambil dan memperbarui informasi profil (`full_name`, `nik`). |
+
+### 2.2 Modul Manajemen Tenant (`SUPER_ADMIN`)
+| Method | Endpoint | Peran | Kolom DB Terkait | Deskripsi |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/tenants` | `SUPER_ADMIN` | `tenants` | Mendaftarkan perusahaan baru (`company_name`, `license_key`, `max_users`, `active_until`, `office_lat`, `office_long`). |
+| `GET` | `/api/v1/tenants` | `SUPER_ADMIN` | `tenants` | Mengambil seluruh daftar tenant terdaftar (mendukung pencarian & paginasi). |
+| `PATCH` | `/api/v1/super/tenants/:id/extend` | `SUPER_ADMIN` | `tenants` | Memperpanjang kolom `active_until` masa aktif lisensi perusahaan. |
+
+### 2.3 Modul Manajemen Karyawan & Pengaturan Kantor
+| Method | Endpoint | Peran | Kolom DB Terkait | Deskripsi |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/employees` | `COMPANY_ADMIN`, `SUPER_ADMIN` | `users` | Membuat akun pengguna baru (`tenant_id`, `nik`, `full_name`, `role`, `password_hash` hasil `bcrypt.hash(initial_password, 10)`). Menolak duplikat `UNIQUE(tenant_id, nik)` dengan HTTP `400`. |
+| `GET` | `/api/v1/employees` | `COMPANY_ADMIN` | `users` | Direktori karyawan per `tenant_id` dengan `?search=&status=&page=1&limit=10`. |
+| `PUT` / `PATCH` | `/api/v1/employees/:id` | `COMPANY_ADMIN` | `users` | Memperbarui data karyawan, reset sandi, atau aktivasi/nonaktivasi akun. |
+| `GET` / `PUT` | `/api/v1/tenant/settings` | `COMPANY_ADMIN` | `tenants` | Mengambil dan memperbarui `office_lat`, `office_long`, radius geofence, serta jam kerja. |
+
+### 2.4 Modul Presensi Geofencing GPS & Foto Wajah
+| Method | Endpoint | Peran | Kolom DB Terkait | Deskripsi |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/attendances/checkin` (alias `/api/v1/attendances/checkin`) | `EMPLOYEE`, `COMPANY_ADMIN` | `attendances`, `tenants` | Validasi jarak Haversine `(lat, long)` terhadap `(tenants.office_lat, tenants.office_long)` maksimal 50 meter, menyimpan `check_in_time`, `lat`, `long`, `photo_url`. |
+| `GET` | `/api/attendances` (alias `/api/v1/attendances`) | Semua Role | `attendances`, `users` | Mengambil riwayat presensi terisolasi `tenant_id` (dan `user_id` untuk `EMPLOYEE`) dengan indeks `idx_attendances_tenant_date`. |
+| `PUT` | `/api/attendances/checkout/:id` | `EMPLOYEE`, `COMPANY_ADMIN` | `attendances` | Memperbarui kolom `check_out_time` pada sesi presensi aktif. |
+| `DELETE` | `/api/attendances/:id` | `COMPANY_ADMIN`, `SUPER_ADMIN` | `attendances` | Menghapus catatan presensi tertentu dalam cakupan tenant. |
+
+### 2.5 Modul Jurnal Kerja Harian & Persetujuan Talenta (UU PDP)
+| Method | Endpoint | Peran | Kolom DB Terkait | Deskripsi |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` / `GET` | `/api/v1/journals` | `EMPLOYEE`, `COMPANY_ADMIN` | `work_journals` | Mencatat dan mengambil jurnal kerja harian (`tenant_id`, `attendance_id`, `task_title`, `description`, `status`). |
+| `PUT` / `PATCH` | `/api/v1/journals/:id/status` | `COMPANY_ADMIN` | `work_journals` | Verifikasi status jurnal (`PENDING` -> `APPROVED` / `REJECTED`) dan persetujuan massal (`PATCH /api/v1/journals/bulk-approve`). |
+| `POST` | `/api/v1/talents/consent` | `COMPANY_ADMIN` | `talent_consents` | Mengajukan izin akses rekam jejak karyawan (`user_id`, `requester_tenant_id`, `status: 'PENDING'`). |
+| `GET` / `PATCH` | `/api/v1/talents/consent/:id` | `EMPLOYEE` | `talent_consents` | Karyawan menyetujui (`APPROVED`) atau menolak (`REJECTED`) akses data sesuai UU PDP. |
+| `GET` | `/api/v1/dashboard/summary` | Semua Role | Agregat 5 tabel | Statistik ringkasan KPI dasbor per peran dan tenant. |
+
+---
+
+## 3. Contoh Payload Request & Response JSON (Selaras `docs/database_schema.sql`)
+
+### 3.1 `POST /api/v1/auth/login`
+**Request JSON:**
+```json
+{
+  "company_license": "LIC-AFWAN-2026",
+  "nik": "3506012413020028",
+  "password": "Password123!"
+}
+```
+**Response JSON (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Login berhasil.",
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.<payload>.<signature>",
+  "user": {
+    "id": "8a1f3c20-4b11-4d7f-9e0a-7c9f20c41d11",
+    "tenant_id": "2c5e9b10-1a23-4f88-8b42-9a1d52f10a01",
+    "company_name": "PT AFWAN Teknologi Kediri",
+    "nik": "3506012413020028",
+    "full_name": "Adam Rizky Febrian",
+    "role": "COMPANY_ADMIN"
+  }
+}
+```
+
+### 3.2 `POST /api/attendances/checkin`
+**Request JSON / Multipart Fields:**
+```json
+{
+  "lat": -7.81658200,
+  "long": 112.01142800,
+  "photo_url": "https://<project>.supabase.co/storage/v1/object/public/attendance-photos/checkin-20261212.jpg"
+}
+```
+**Response JSON (`201 Created`):**
+```json
+{
+  "success": true,
+  "message": "Berhasil Check-In di dalam area kantor!",
+  "distance_meters": 14,
+  "data": [
     {
-      "success": true,
-      "data": [],
-      "pagination": {
-        "totalRows": 42,
-        "totalPages": 5,
-        "currentPage": 1,
-        "limit": 10
-      }
+      "id": "f4c910aa-7e20-42c1-b811-5a40219c0f32",
+      "tenant_id": "2c5e9b10-1a23-4f88-8b42-9a1d52f10a01",
+      "user_id": "8a1f3c20-4b11-4d7f-9e0a-7c9f20c41d11",
+      "check_in_time": "2026-12-12T01:05:14.000Z",
+      "check_out_time": null,
+      "lat": -7.816582,
+      "long": 112.011428,
+      "photo_url": "https://<project>.supabase.co/storage/v1/object/public/attendance-photos/checkin-20261212.jpg"
     }
-    ```
-- **Standar Unggah Media Foto Wajah Presensi (Zero-Cost Cloud Storage):**
-  - Menggunakan `HTTP multipart/form-data` (`FormData`) dengan field berkas `photo`.
-  - Backend menggunakan `multer.memoryStorage()` (tanpa folder lokal `uploads/`), lalu mengunggah buffer ke Supabase Storage Bucket `attendance-photos` dan menyimpan URL publik pada kolom `photo_url`.
-  - Validasi wajib (klien & server): ukuran maksimal **2 MB (`2 * 1024 * 1024` bytes)** dan tipe MIME **`image/jpeg`, `image/png`, `image/webp`**.
+  ]
+}
+```
+**Response Galat Geofence (`403 Forbidden`):**
+```json
+{
+  "success": false,
+  "message": "Gagal Check-In: Anda berada di luar radius kantor (182 meter dari titik pusat). Maksimal radius adalah 50 meter."
+}
+```
 
----
-
-## 2. Modul Autentikasi & Profil
-
-| Method | Endpoint | Peran | Deskripsi & Payload Utama |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/auth/login` | Publik | Login Karyawan/Admin (`company_code`/`company_license`, `nik`, `password`) atau Super Admin (`username`/`nik`, `password` tanpa `company_license`). Mengembalikan JWT `token` dan objek `user` (`id`, `tenant_id`, `nik`, `full_name`, `role`, `position`, `must_change_password`). |
-| `PUT` | `/auth/change-password` | Semua Role | Mengganti kata sandi (`old_password`, `new_password`) dan mengubah `must_change_password = false` (untuk modal `ForcePassword`). |
-| `GET` | `/profile` | Karyawan / Admin | Mengambil profil akun aktif beserta rekam jejak kerja lintas perusahaan berdasarkan NIK yang sama. |
-| `PUT` | `/profile` | Karyawan / Admin | Memperbarui profil dasar (`full_name`). |
-
----
-
-## 3. Modul Presensi Geofence GPS & Kamera Wajah WebRTC
-
-| Method | Endpoint | Peran | Deskripsi & Payload Utama |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/attendances/checkin` | Karyawan / Admin | `multipart/form-data`: `lat`, `long`, `distance_m`, `accuracy_m`, `photo` (maks. 2 MB). Server memvalidasi jarak Haversine `<= tenants.geofence_radius`, mengunggah foto wajah ke Supabase Storage, dan menyimpan `photo_url` + `status` (`tepat`/`terlambat`). |
-| `PUT` | `/attendances/checkout/:id` | Karyawan / Admin | `multipart/form-data` / JSON: `lat`, `long`, `distance_m`, `accuracy_m`, `photo` (opsional). Memvalidasi geofence GPS, jam pulang `>= work_end`, dan syarat minimal 1 jurnal kerja pada hari yang sama. |
-| `GET` | `/attendances` | Semua Role | Rekap presensi terisolasi tenant dengan `?search=&status=&user_id=&from=&to=&page=1&limit=10` dan metadata paginasi. |
-
----
-
-## 4. Modul Jurnal Kerja Harian
-
-| Method | Endpoint | Peran | Deskripsi & Payload Utama |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/journals` | Karyawan | Mengirim jurnal harian (`attendance_id`, `task_title`, `description`, `duration_minutes`, `task_status`). |
-| `GET` | `/journals` | Karyawan / Admin | Daftar jurnal dengan `?search=&status=&user_id=&page=1&limit=10`. |
-| `PUT` | `/journals/:id` | Karyawan | Merevisi jurnal berstatus `REJECTED` agar kembali ke `PENDING` (ditolak jika sudah `APPROVED`). |
-| `PATCH` | `/journals/:id/status` | Admin | Verifikasi jurnal (`status`: `APPROVED`/`REJECTED`, `admin_note` wajib min. 5 karakter saat `REJECTED`). |
-| `PATCH` | `/journals/bulk-approve` | Admin | Persetujuan massal jurnal (`journal_ids: [...]`). |
-
----
-
-## 5. Modul Manajemen Karyawan, Kantor & Audit Trail (Admin HRD)
-
-| Method | Endpoint | Peran | Deskripsi & Payload Utama |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/employees` | Admin | Direktori karyawan dengan `?search=&status=&page=1&limit=10`. |
-| `POST` | `/employees` | Admin / Super | Mendaftarkan karyawan baru (`nik`, `full_name`, `position`, `initial_password`), memeriksa kuota `max_users`, dan menetapkan `must_change_password = true`. |
-| `POST` | `/employees/:id/reset-password` | Admin | Mereset sandi sementara karyawan, menetapkan `must_change_password = true`, dan mencatat ke `audit_logs`. |
-| `PATCH` | `/employees/:id/status` | Admin | Mengaktifkan / menonaktifkan akun (`active: true/false`) tanpa menghapus riwayat presensi. |
-| `GET` | `/tenant/settings` | Admin / Karyawan | Mengambil pengaturan kantor aktif (`address`, `office_lat`, `office_long`, `geofence_radius`, `work_start`, `work_end`, `grace_min`). |
-| `PUT` | `/tenant/settings` | Admin | Menyimpan perubahan koordinat GPS, radius geofence (`20–200 m`), dan jam kerja operasional (tanpa QR & tanpa IP jaringan). |
-| `GET` | `/audit-logs` | Admin | Log jejak audit *append-only* per `tenant_id` (`?page=1&limit=20`). |
-
----
-
-## 6. Modul Pencarian Talenta (UU PDP) & Konsol Super Admin
-
-| Method | Endpoint | Peran | Deskripsi & Payload Utama |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/talents/search` | Admin | Mencari kandidat lintas perusahaan berdasarkan `?nik=16digit` (menyamarkan identitas sebelum `APPROVED`). |
-| `POST` | `/talents/consent` | Admin | Mengajukan permintaan izin akses rekam jejak (`user_id`). |
-| `GET` | `/talents/my-consents` | Karyawan | Melihat daftar permintaan akses data dari perusahaan lain di halaman Profil. |
-| `PATCH` | `/talents/consent/:id` | Karyawan | Menyetujui / menolak permintaan akses (`status`: `APPROVED`/`REJECTED`). |
-| `GET` | `/talents/:userId/portfolio` | Admin | Melihat agregat kehadiran lintas perusahaan (hanya terbuka jika status persetujuan `APPROVED`). |
-| `GET` / `POST` / `PUT` | `/super/tenants` | Super Admin | Daftar tenant (dengan `search`, `status`, paginasi), provisioning tenant + admin pertama, dan pembaruan lisensi / status `suspended`. |
-| `PATCH` | `/super/tenants/:id/extend` | Super Admin | Perpanjangan masa aktif lisensi (`months`: `3`, `6`, atau `12`). |
-| `GET` | `/dashboard/summary` | Semua Role | Ringkasan KPI dasbor, tren 14 hari kerja terakhir, peringkat 30 hari, serta metrik isolasi multi-tenant. |
+### 3.3 `POST /api/v1/journals` & `PATCH /api/v1/talents/consent/:id`
+**Request `POST /api/v1/journals`:**
+```json
+{
+  "attendance_id": "f4c910aa-7e20-42c1-b811-5a40219c0f32",
+  "task_title": "Finalisasi Dokumentasi User Guide & Verifikasi Responsif PWA",
+  "description": "Menyelaraskan panduan 3 peran RBAC dengan endpoint API v1.0.0."
+}
+```
+**Response (`201 Created`):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "a72d44e1-91b0-4c9a-902f-10f43898ba90",
+    "tenant_id": "2c5e9b10-1a23-4f88-8b42-9a1d52f10a01",
+    "attendance_id": "f4c910aa-7e20-42c1-b811-5a40219c0f32",
+    "task_title": "Finalisasi Dokumentasi User Guide & Verifikasi Responsif PWA",
+    "description": "Menyelaraskan panduan 3 peran RBAC dengan endpoint API v1.0.0.",
+    "status": "PENDING",
+    "created_at": "2026-12-12T08:15:00.000Z"
+  }
+}
+```
+**Request `PATCH /api/v1/talents/consent/:id`:**
+```json
+{
+  "status": "APPROVED"
+}
+```
+**Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "d91032c1-5e22-4f90-a711-23e847b60a44",
+    "user_id": "8a1f3c20-4b11-4d7f-9e0a-7c9f20c41d11",
+    "requester_tenant_id": "7b2a11c0-3d84-4a19-9c22-4f1029a8d3e2",
+    "status": "APPROVED",
+    "created_at": "2026-12-12T09:00:00.000Z"
+  }
+}
+```

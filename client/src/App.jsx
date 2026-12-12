@@ -59,7 +59,7 @@ function loadInitialSession() {
 }
 
 function AppContent() {
-  const { syncSession, clearStore } = useStore();
+  const { syncSession, clearStore, apiError, loading } = useStore();
   const [session, setSession] = useState(loadInitialSession);
   const [page, setPage] = useState('dasbor');
 
@@ -121,6 +121,19 @@ function AppContent() {
       onNavigate={setPage}
       onLogout={handleLogout}
     >
+      {apiError && (
+        <div
+          role="alert"
+          className="mb-4 border-2 border-foreground bg-destructive text-destructive-foreground rounded-md px-4 py-2.5 text-sm font-bold"
+        >
+          Koneksi API terganggu: {apiError}
+        </div>
+      )}
+      {loading && (
+        <div className="mb-4 border-2 border-foreground bg-accent/40 rounded-md px-4 py-2 font-mono text-xs uppercase tracking-widest">
+          Menyinkronkan data dari server cloud...
+        </div>
+      )}
       {session.role === 'super' ? (
         <>
           {page === 'dasbor' && <SuperDashboard onNavigate={setPage} />}

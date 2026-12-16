@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import AuthPage from './pages/AuthPage';
 import Shell from './components/Shell';
 import ForcePassword from './components/ForcePassword';
@@ -111,6 +111,20 @@ const DIRECTORY_BY_NIK = {
   },
 };
 
+const ALLOWED_PAGES = {
+  karyawan: ['dasbor', 'presensi', 'jurnal', 'profil'],
+  admin: ['dasbor', 'karyawan', 'rekap', 'jurnal', 'talenta', 'pengaturan'],
+  super: ['dasbor', 'tenant'],
+};
+
+function normalizeRole(rawRole) {
+  const r = String(rawRole || '').trim().toLowerCase();
+  if (r === 'super_admin' || r === 'super') return 'super';
+  if (r === 'company_admin' || r === 'admin') return 'admin';
+  if (r === 'employee' || r === 'karyawan') return 'karyawan';
+  return '';
+}
+
 function loadInitialSession() {
   try {
     const raw = localStorage.getItem('user');
@@ -118,12 +132,7 @@ function loadInitialSession() {
       const saved = JSON.parse(raw);
       const fullName = saved.full_name || saved.fullName || saved.name;
       if (fullName) {
-        const resolvedRole =
-          saved.role === 'super_admin'
-            ? 'super'
-            : saved.role === 'company_admin'
-            ? 'admin'
-            : saved.role || 'karyawan';
+        const resolvedRole = normalizeRole(saved.role) || 'karyawan';
         return {
           role: resolvedRole,
           tenantId:
@@ -141,7 +150,7 @@ function loadInitialSession() {
       }
     }
   } catch {
-    // Abaikan jika JSON di localStorage tidak valid
+    localStorage.removeItem('user');
   }
   return {
     role: 'karyawan',
@@ -157,6 +166,21 @@ function AppContent() {
   const { tenants, users } = useStore();
   const [session, setSession] = useState(loadInitialSession);
   const [page, setPage] = useState('dasbor');
+  const [sessionNotice, setSessionNotice] = useState('');
+
+  useEffect(() => {
+    const onUnauthorized = (event) => {
+      setSession(null);
+      setPage('dasbor');
+      setSessionNotice(
+        event?.detail?.message ||
+          'Sesi Anda telah berakhir. Silakan masuk kembali.'
+      );
+    };
+    window.addEventListener('hadirin:unauthorized', onUnauthorized);
+    return () =>
+      window.removeEventListener('hadirin:unauthorized', onUnauthorized);
+  }, []);
 
   const handleAuth = (authData) => {
     const codeUpper = String(authData?.companyCode || '').toUpperCase();
@@ -185,16 +209,11 @@ function AppContent() {
 
     const isKps = codeUpper === 'KPS';
     const isBmt = codeUpper === 'BMT';
-    const isPasswordAdmin = authData?.password === 'admin123';
 
     const resolvedRole =
-      authData?.role === 'super_admin' || authData?.role === 'super'
-        ? 'super'
-        : authData?.role === 'company_admin'
-        ? 'admin'
-        : authData?.role ||
-          matched?.role ||
-          (isPasswordAdmin ? 'admin' : 'karyawan');
+      normalizeRole(authData?.role) ||
+      normalizeRole(matched?.role) ||
+      'karyawan';
 
     const resolvedTenantId =
       resolvedRole === 'super'
@@ -260,6 +279,7 @@ function AppContent() {
     };
 
     localStorage.setItem('user', JSON.stringify(nextSession));
+    setSessionNotice('');
     setSession(nextSession);
     setPage('dasbor');
   };
@@ -268,48 +288,53 @@ function AppContent() {
     localStorage.removeItem('hadirin_token');
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    setSessionNotice('');
     setSession(null);
+    setPage('dasbor');
   };
 
   if (!session) {
-    return <AuthPage onAuth={handleAuth} />;
+    return <AuthPage onAuth={handleAuth} sessionNotice={sessionNotice} />;
   }
+
+  const allowed = ALLOWED_PAGES[session.role] || ALLOWED_PAGES.karyawan;
+  const activePage = allowed.includes(page) ? page : 'dasbor';
 
   return (
     <Shell
       session={session}
-      page={page}
+      page={activePage}
       onNavigate={setPage}
       onLogout={handleLogout}
     >
       {session.role === 'super' ? (
         <>
-          {page === 'dasbor' && <SuperDashboard onNavigate={setPage} />}
-          {page === 'tenant' && <SuperTenant />}
+          {activePage === 'dasbor' && <SuperDashboard onNavigate={setPage} />}
+          {activePage === 'tenant' && <SuperTenant />}
         </>
       ) : session.role === 'admin' ? (
         <>
-          {page === 'dasbor' && (
+          {activePage === 'dasbor' && (
             <AdminDashboard session={session} onNavigate={setPage} />
           )}
-          {page === 'karyawan' && <AdminKaryawan session={session} />}
-          {page === 'rekap' && <AdminRekap session={session} />}
-          {page === 'jurnal' && <AdminJurnal session={session} />}
-          {page === 'talenta' && <AdminTalenta session={session} />}
-          {page === 'pengaturan' && <AdminPengaturan session={session} />}
+          {activePage === 'karyawan' && <AdminKaryawan session={session} />}
+          {activePage === 'rekap' && <AdminRekap session={session} />}
+          {activePage === 'jurnal' && <AdminJurnal session={session} />}
+          {activePage === 'talenta' && <AdminTalenta session={session} />}
+          {activePage === 'pengaturan' && <AdminPengaturan session={session} />}
         </>
       ) : (
         <>
-          {page === 'dasbor' && (
+          {activePage === 'dasbor' && (
             <EmployeeDashboard session={session} onNavigate={setPage} />
           )}
-          {page === 'jurnal' && (
+          {activePage === 'jurnal' && (
             <EmployeeJurnal session={session} onNavigate={setPage} />
           )}
-          {page === 'presensi' && (
+          {activePage === 'presensi' && (
             <EmployeePresensi session={session} onNavigate={setPage} />
           )}
-          {page === 'profil' && <EmployeeProfil session={session} />}
+          {activePage === 'profil' && <EmployeeProfil session={session} />}
         </>
       )}
       <ForcePassword session={session} />

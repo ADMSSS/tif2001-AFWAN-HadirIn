@@ -18,6 +18,7 @@ import {
 import {
   Btn,
   Empty,
+  ErrorState,
   Field,
   PageHead,
   Panel,
@@ -273,7 +274,14 @@ export function EmployeeJurnal({ session, onNavigate }) {
     return [...map.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
   }, [mine, filter]);
 
-  if (!user) return null;
+  if (!user) {
+    return (
+      <ErrorState
+        title="Data jurnal karyawan tidak tersedia"
+        text="Sesi akun tidak ditemukan pada ruang kerja ini. Silakan muat ulang halaman atau masuk kembali."
+      />
+    );
+  }
 
   const submit = async (e) => {
     e.preventDefault();

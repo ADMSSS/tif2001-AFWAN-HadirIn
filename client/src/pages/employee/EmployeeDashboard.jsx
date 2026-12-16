@@ -22,7 +22,7 @@ import {
   hm,
   isWeekendDate,
 } from '../../utils/formatters';
-import { Btn, PageHead, Panel, Pill, Stat } from '../../components/ui';
+import { Btn, ErrorState, PageHead, Panel, Pill, Stat } from '../../components/ui';
 
 const CELL_CLS = {
   tepat: 'bg-accent border-foreground',
@@ -100,7 +100,14 @@ export function EmployeeDashboard({ session, onNavigate }) {
     [journals, session.userId]
   );
 
-  if (!user || !tenant) return null;
+  if (!user || !tenant) {
+    return (
+      <ErrorState
+        title="Data profil karyawan tidak ditemukan"
+        text="Sesi tenant atau akun tidak sinkron. Silakan muat ulang halaman atau masuk kembali."
+      />
+    );
+  }
 
   const today = mine.find((a) => a.date === key);
   const inCheck = canCheckIn(user.id);

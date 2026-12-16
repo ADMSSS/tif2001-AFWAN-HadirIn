@@ -73,6 +73,31 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const reqUrl = String(error?.config?.url || '');
+    if (status === 401 && !reqUrl.includes('/auth/login')) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('hadirin_token');
+      localStorage.removeItem('user');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('hadirin:unauthorized', {
+            detail: {
+              message:
+                error?.response?.data?.message ||
+                'Sesi Anda telah berakhir. Silakan masuk kembali.',
+            },
+          })
+        );
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 export const authService = {
   /**
    * Login Karyawan & Admin Perusahaan (Multi-Tenant B2B)
@@ -139,8 +164,13 @@ export const authService = {
   },
 
   getCurrentUser: () => {
-    const user = localStorage.getItem('user');
-    return user ? JSON.parse(user) : null;
+    try {
+      const user = localStorage.getItem('user');
+      return user ? JSON.parse(user) : null;
+    } catch {
+      localStorage.removeItem('user');
+      return null;
+    }
   },
 };
 

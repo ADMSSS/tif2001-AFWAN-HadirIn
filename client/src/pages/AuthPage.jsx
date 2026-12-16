@@ -47,13 +47,13 @@ const superAdminLoginSchema = z.object({
  * - Header + Judul + Seluruh Input + Tombol Masuk muat dalam 1 layar (100vh) tanpa scroll
  * - Scroll ke bawah hanya untuk mengakses tombol "Masuk sebagai Super Admin platform"
  */
-const AuthPage = ({ onAuth }) => {
+const AuthPage = ({ onAuth, sessionNotice = '' }) => {
   const [superMode, setSuperMode] = useState(false);
   const [code, setCode] = useState('NLG');
   const [nik, setNik] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
-  const [err, setErr] = useState(null);
+  const [err, setErr] = useState(sessionNotice || null);
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -137,7 +137,6 @@ const AuthPage = ({ onAuth }) => {
         onAuth({
           role: superMode ? 'super' : undefined,
           nik: superMode ? undefined : parsed.data.nik,
-          password: parsed.data.password,
           username: superMode ? parsed.data.username : undefined,
           companyCode: superMode ? undefined : parsed.data.companyCode,
         });

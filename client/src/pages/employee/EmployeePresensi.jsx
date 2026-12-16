@@ -15,6 +15,7 @@ import {
 import {
   Btn,
   Empty,
+  ErrorState,
   PageHead,
   Pill,
   Stat,
@@ -63,7 +64,14 @@ export function EmployeePresensi({ session, onNavigate }) {
   const [month, setMonth] = useState(key.slice(0, 7));
   const [receipt, setReceipt] = useState(null);
 
-  if (!user || !tenant) return null;
+  if (!user || !tenant) {
+    return (
+      <ErrorState
+        title="Data presensi karyawan tidak tersedia"
+        text="Data akun atau lokasi kantor belum termuat. Silakan muat ulang halaman atau masuk kembali."
+      />
+    );
+  }
 
   const inCheck = canCheckIn(user.id);
   const outCheck = canCheckOut(user.id);

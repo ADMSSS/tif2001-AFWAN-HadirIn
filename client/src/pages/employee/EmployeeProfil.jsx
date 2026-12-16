@@ -20,6 +20,7 @@ import {
   Avatar,
   Btn,
   Empty,
+  ErrorState,
   Field,
   Meter,
   PageHead,
@@ -101,7 +102,14 @@ export function EmployeeProfil({ session }) {
       .sort((a, b) => (a.u.joinedAt < b.u.joinedAt ? 1 : -1));
   }, [users, user, attendances, journals, tenants, tenant, now]);
 
-  if (!user || !tenant) return null;
+  if (!user || !tenant) {
+    return (
+      <ErrorState
+        title="Data profil tidak dapat dimuat"
+        text="Informasi akun atau perusahaan tidak tersedia. Silakan muat ulang halaman atau masuk kembali."
+      />
+    );
+  }
 
   const submitPw = (e) => {
     e.preventDefault();

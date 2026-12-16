@@ -5,12 +5,23 @@
 [![Release Version](https://img.shields.io/badge/release-v1.0.0-1E3A5F)](https://github.com/ADMSSS/tif2001-AFWAN-HadirIn/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0F766E.svg)](LICENSE)
 
-**HadirIn** adalah aplikasi *Progressive Web App* (PWA) presensi digital B2B *multi-tenant* yang dirancang untuk mencegah manipulasi kehadiran melalui validasi berlapis: isolasi data antar-perusahaan (`tenant_id`), autentikasi JWT + *bcrypt*, validasi radius kantor berbasis **Geofencing GPS (Rumus Haversine)**, swafoto kamera WebRTC (unggulan ke Cloud Storage tanpa disk lokal), pencatatan jurnal kerja harian, serta pertukaran rekam jejak talenta berbasis persetujuan karyawan sesuai **UU No. 27 Tahun 2022 (UU PDP)**.
+**HadirIn** adalah aplikasi *Progressive Web App* (PWA) presensi digital B2B *multi-tenant* yang dirancang untuk mencegah manipulasi kehadiran melalui validasi berlapis: isolasi data antar-perusahaan (`tenant_id`), autentikasi JWT + *bcrypt*, validasi radius kantor berbasis **Geofencing GPS (Rumus Haversine)**, swafoto kamera WebRTC (unggahan ke Cloud Storage tanpa disk lokal), pencatatan jurnal kerja harian, serta pertukaran rekam jejak talenta berbasis persetujuan karyawan sesuai **UU No. 27 Tahun 2022 (UU PDP)**.
 
 - **URL Aplikasi Produksi (Live Vercel):** [https://tif2001-afwan-hadir-in.vercel.app/](https://tif2001-afwan-hadir-in.vercel.app/)
+- **Halaman Rilis (GitHub Releases `v1.0.0`):** [https://github.com/ADMSSS/tif2001-AFWAN-HadirIn/releases](https://github.com/ADMSSS/tif2001-AFWAN-HadirIn/releases)
 - **Papan Kanban GitHub Projects:** [Sprint Board - HadirIn](https://github.com/users/ADMSSS/projects/7)
 - **Mata Kuliah:** Software Development (`TIF2001`) — Program Studi Teknik Informatika, Universitas Nusantara PGRI Kediri
 - **Dosen Pengampu:** Daniel Swanjaya, M.Kom.
+
+---
+
+## Pratinjau Antarmuka Produksi (*UI Preview*)
+
+### Halaman Autentikasi Produksi Aktif (Vercel Live)
+![Halaman Login Produksi HadirIn di Vercel](docs/screenshots/01_live_production_auth.png)
+
+### Pratinjau Modul Lintas Peran (Karyawan & Admin Perusahaan)
+![Pratinjau Antarmuka Aplikasi HadirIn](docs/screenshots/00_ui_preview_grid.png)
 
 ---
 

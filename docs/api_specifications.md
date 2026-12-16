@@ -63,8 +63,11 @@ Dokumen kontrak RESTful API resmi antara **Frontend (`client/src/services/api.js
 
 ## 3. Contoh Payload Request & Response JSON (Selaras `docs/database_schema.sql`)
 
-### 3.1 `POST /api/v1/auth/login`
-**Request JSON:**
+### 3.1 Login Pengguna (`POST /api/v1/auth/login`)
+- **Endpoint:** `POST /api/v1/auth/login`
+- **Akses:** Publik (Tidak memerlukan token)
+- **Headers:** `Content-Type: application/json`
+- **Request Body:**
 ```json
 {
   "company_license": "LIC-AFWAN-2026",
@@ -72,7 +75,7 @@ Dokumen kontrak RESTful API resmi antara **Frontend (`client/src/services/api.js
   "password": "Password123!"
 }
 ```
-**Response JSON (`200 OK`):**
+- **Response Sukses (`200 OK`):**
 ```json
 {
   "success": true,
@@ -86,6 +89,20 @@ Dokumen kontrak RESTful API resmi antara **Frontend (`client/src/services/api.js
     "full_name": "Adam Rizky Febrian",
     "role": "COMPANY_ADMIN"
   }
+}
+```
+- **Response Galat (`401 Unauthorized`):**
+```json
+{
+  "success": false,
+  "message": "NIK atau Password salah."
+}
+```
+- **Response Galat (`400 Bad Request`):**
+```json
+{
+  "success": false,
+  "message": "NIK dan Password wajib diisi."
 }
 ```
 

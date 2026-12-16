@@ -128,6 +128,25 @@ const readLegacyPhoto = (value) => {
   return { buffer, mimetype: match[1], size: buffer.length };
 };
 
+const readAttendancePhotoUrl = (value) => {
+  if (typeof value !== 'string' || !value.trim()) return null;
+
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('URL foto presensi tidak valid.');
+  }
+
+  const bucketPrefix = '/storage/v1/object/public/attendance-photos/';
+  const supabaseOrigin = new URL(supabaseUrl).origin;
+  if (url.origin !== supabaseOrigin || !url.pathname.startsWith(bucketPrefix)) {
+    throw new Error('URL foto presensi harus berasal dari bucket attendance-photos.');
+  }
+
+  return url.toString();
+};
+
 const getTenantForRequest = async (tenantId) => {
   const { data, error } = await supabase
     .from('tenants')
@@ -462,7 +481,7 @@ app.post(['/api/v1/attendances/checkin', '/api/v1/attendances/check-in'], authen
     const uploadedPhotoUrl = photoFile
       ? await uploadAttendancePhoto(photoFile, tenant_id, user_id)
       : null;
-    const photoUrl = uploadedPhotoUrl || req.body.photo_url || null;
+    const photoUrl = uploadedPhotoUrl || readAttendancePhotoUrl(req.body.photo_url);
     const now = new Date();
     const [workHour, workMinute] = String(tenant.work_start || '08:00').slice(0, 5).split(':').map(Number);
     const graceMinutes = Number(tenant.grace_min) || 0;
@@ -614,7 +633,7 @@ app.put('/api/v1/attendances/checkout/:id', authenticateToken, upload.single('ph
     const photoFile = req.file || readLegacyPhoto(req.body.photo_base64);
     const checkoutPhotoUrl = photoFile
       ? await uploadAttendancePhoto(photoFile, attendance.tenant_id, attendance.user_id)
-      : req.body.photo_url || null;
+      : readAttendancePhotoUrl(req.body.photo_url);
 
     const { data, error } = await supabase
       .from('attendances')
@@ -707,12 +726,16 @@ const changePasswordHandler = async (req, res) => {
       .update({ password_hash: new_password_hash, must_change_password: false })
       .eq('id', userId);
 
-    if (updateErr) return res.status(400).json({ success: false, message: updateErr.message });
+    if (updateErr) {
+      console.error('Gagal memperbarui password:', updateErr.message);
+      return res.status(500).json({ success: false, message: 'Gagal memperbarui password.' });
+    }
 
     await logAudit(req, 'CHANGE_PASSWORD', 'Password akun diperbarui.');
     res.status(200).json({ success: true, message: 'Password berhasil diperbarui.' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    console.error('Terjadi kesalahan saat mengganti password:', err);
+    res.status(500).json({ success: false, message: 'Gagal memperbarui password.' });
   }
 };
 app.put('/api/v1/auth/change-password', authenticateToken, changePasswordHandler);

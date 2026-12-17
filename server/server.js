@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import dotenv from 'dotenv';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
@@ -23,7 +24,28 @@ if (!jwtSecret) {
   process.exit(1);
 }
 
-app.use(cors());
+// 1. Aktifkan HTTP Security Headers
+app.use(helmet());
+
+// 2. Batasi CORS hanya untuk domain produksi frontend & local dev
+const allowedOrigins = [
+  process.env.FRONTEND_URL, // domain produksi frontend tim
+  'http://localhost:5173',  // sesuaikan port dev frontend jika masih dipakai
+].filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error('Diblokir oleh kebijakan CORS'));
+      }
+    },
+    credentials: true,
+  })
+);
+
 app.use(express.json());
 app.use((req, _res, next) => {
   req.body = req.body || {};

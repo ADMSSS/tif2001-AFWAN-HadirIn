@@ -7,7 +7,9 @@ import jwt from 'jsonwebtoken';
 import multer from 'multer';
 import * as Sentry from '@sentry/node';
 import { randomBytes } from 'node:crypto';
-import { createClient } from '@supabase/supabase-js';
+import supabase from './config/supabase.js';
+import { authenticateToken, requireRole } from './middlewares/authMiddleware.js';
+import authRoutes from './routes/authRoutes.js';
 
 dotenv.config();
 
@@ -65,16 +67,6 @@ const upload = multer({
   }
 });
 
-// Inisialisasi Supabase Client
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.error('❌ Kredensial Supabase belum diatur di file .env!');
-  process.exit(1);
-}
-
-const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 const getPagination = (query) => {
   const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
@@ -100,13 +92,6 @@ const dateBoundary = (date, endOfDay = false) => {
 
 const isUserActive = (user) => user.is_active !== false && user.active !== false;
 
-const requireRole = (req, res, roles) => {
-  if (!roles.includes(req.user.role)) {
-    res.status(403).json({ success: false, message: 'Akses ditolak.' });
-    return false;
-  }
-  return true;
-};
 
 const logAudit = async (req, action, detail, tenantId = req.user?.tenant_id || null) => {
   const { error } = await supabase.from('audit_logs').insert([{
@@ -259,130 +244,9 @@ const calculateDistance = (lat1, lon1, lat2, lon2) => {
 };
 
 // ==========================================
-// MIDDLEWARE: Autentikasi JWT
+// 1. ENDPOINT AUTH (Modular Routes)
 // ==========================================
-const authenticateToken = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-
-  if (!token) {
-    return res.status(401).json({ success: false, message: 'Akses ditolak. Token tidak ditemukan.' });
-  }
-
-  try {
-    const decoded = jwt.verify(token, jwtSecret);
-    req.user = decoded; // { id, tenant_id, nik, role }
-    next();
-  } catch (err) {
-    return res.status(403).json({ success: false, message: 'Token tidak valid atau telah kadaluwarsa.' });
-  }
-};
-
-// ==========================================
-// 1. ENDPOINT AUTH: LOGIN (Super Admin, Company Admin, Employee)
-// ==========================================
-app.post('/api/v1/auth/login', async (req, res) => {
-  const { nik, password, company_code, license_key, company_license } = req.body;
-  const tenantCredential = company_code || license_key || company_license;
-
-  if (!nik || !password) {
-    return res.status(400).json({ success: false, message: 'NIK dan Password wajib diisi.' });
-  }
-
-  try {
-    let tenant = null;
-    let query = supabase.from('users').select('*, tenants(*)');
-
-    if (!tenantCredential) {
-      // Login khusus SUPER_ADMIN tanpa lisensi perusahaan
-      query = query.eq('nik', nik).eq('role', 'SUPER_ADMIN');
-    } else {
-      let tenantQuery = supabase.from('tenants').select('*');
-      tenantQuery = company_code
-        ? tenantQuery.eq('company_code', String(company_code).trim().toUpperCase())
-        : tenantQuery.eq('license_key', tenantCredential);
-      const { data: tenantData, error: tenantErr } = await tenantQuery.maybeSingle();
-
-      if (tenantErr || !tenantData) {
-        return res.status(404).json({ success: false, message: 'Lisensi perusahaan tidak valid.' });
-      }
-      tenant = tenantData;
-      query = query.eq('nik', nik).eq('tenant_id', tenant.id);
-    }
-
-    const { data: users, error } = await query;
-
-    if (error || !users || users.length === 0) {
-      return res.status(404).json({ success: false, message: 'Kredensial tidak ditemukan.' });
-    }
-
-    const user = users[0];
-    tenant = tenant || user.tenants;
-
-    if (!isUserActive(user)) {
-      return res.status(403).json({ success: false, message: 'Akun pengguna tidak aktif.' });
-    }
-
-    if (user.role !== 'SUPER_ADMIN') {
-      if (tenant?.suspended) {
-        return res.status(403).json({ success: false, message: 'Akun perusahaan sedang ditangguhkan.' });
-      }
-      if (tenant?.active_until && new Date(tenant.active_until) < new Date()) {
-        return res.status(403).json({ success: false, message: 'Masa aktif lisensi perusahaan telah berakhir.' });
-      }
-    }
-
-    // Verifikasi Password
-    const validPassword = await bcrypt.compare(password, user.password_hash);
-    if (!validPassword) {
-      return res.status(401).json({ success: false, message: 'NIK atau Password salah.' });
-    }
-
-    // Buat JWT Token
-    const token = jwt.sign(
-      {
-        id: user.id,
-        tenant_id: user.tenant_id,
-        nik: user.nik,
-        role: user.role,
-        full_name: user.full_name
-      },
-      jwtSecret,
-      { expiresIn: '1d' }
-    );
-
-    await logAudit({
-      user: { id: user.id, tenant_id: user.tenant_id, nik: user.nik, full_name: user.full_name },
-      body: {}
-    }, 'LOGIN', `Login berhasil untuk ${user.nik}.`, user.tenant_id);
-
-    const profile = {
-      id: user.id,
-      tenant_id: user.tenant_id,
-      company_name: tenant?.company_name || 'System Owner',
-      nik: user.nik,
-      full_name: user.full_name,
-      role: user.role,
-      email: user.email || null,
-      phone: user.phone || null,
-      position: user.position || null,
-      department: user.department || null,
-      joined_at: user.joined_at || null,
-      must_change_password: user.must_change_password === true,
-      tenant: tenant || null
-    };
-
-    res.status(200).json({
-      success: true,
-      message: 'Login berhasil.',
-      token,
-      user: profile,
-      data: profile
-    });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-});
+app.use('/api/v1/auth', authRoutes);
 
 // ==========================================
 // 2. ENDPOINT PROVISIONING USER (Super Admin & Company Admin)
@@ -712,56 +576,8 @@ app.delete('/api/v1/attendances/:id', authenticateToken, async (req, res) => {
 });
 
 // =========================================================================
-// TAHAP 1.A: AUTH & PROFIL USER (Ganti Password & Update Profil)
+// TAHAP 1.A: PROFIL USER (Update Profil)
 // =========================================================================
-
-// 1. Ganti Password (Wajib saat login pertama kali / ForcePassword)
-const changePasswordHandler = async (req, res) => {
-  const { old_password, new_password } = req.body;
-  const userId = req.user.id;
-
-  if (!new_password) {
-    return res.status(400).json({ success: false, message: 'Password baru wajib diisi.' });
-  }
-
-  try {
-    const { data: user, error: fetchErr } = await supabase
-      .from('users')
-      .select('password_hash, must_change_password')
-      .eq('id', userId)
-      .single();
-
-    if (fetchErr || !user) {
-      return res.status(404).json({ success: false, message: 'Pengguna tidak ditemukan.' });
-    }
-
-    if (!(user.must_change_password === true && !old_password)) {
-      const isMatch = old_password && await bcrypt.compare(old_password, user.password_hash);
-      if (!isMatch) {
-        return res.status(401).json({ success: false, message: 'Password lama tidak sesuai.' });
-      }
-    }
-
-    const new_password_hash = await bcrypt.hash(new_password, 10);
-    const { error: updateErr } = await supabase
-      .from('users')
-      .update({ password_hash: new_password_hash, must_change_password: false })
-      .eq('id', userId);
-
-    if (updateErr) {
-      console.error('Gagal memperbarui password:', updateErr.message);
-      return res.status(500).json({ success: false, message: 'Gagal memperbarui password.' });
-    }
-
-    await logAudit(req, 'CHANGE_PASSWORD', 'Password akun diperbarui.');
-    res.status(200).json({ success: true, message: 'Password berhasil diperbarui.' });
-  } catch (err) {
-    console.error('Terjadi kesalahan saat mengganti password:', err);
-    res.status(500).json({ success: false, message: 'Gagal memperbarui password.' });
-  }
-};
-app.put('/api/v1/auth/change-password', authenticateToken, changePasswordHandler);
-app.patch('/api/v1/auth/change-password', authenticateToken, changePasswordHandler);
 
 // 2. Ambil & Update Profil Sendiri
 app.get('/api/v1/profile', authenticateToken, async (req, res) => {

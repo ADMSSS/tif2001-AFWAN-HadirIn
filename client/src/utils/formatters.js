@@ -239,16 +239,55 @@ export function useClock() {
   return { now, simulated, clockMode, cycleClockMode };
 }
 
+const EMPTY_TENANT = {
+  id: '',
+  code: '—',
+  name: 'Memuat ruang kerja...',
+  licenseKey: '',
+  maxUsers: 50,
+  createdAt: '',
+  activeUntil: '',
+  suspended: false,
+  workStart: '08:00',
+  workEnd: '17:00',
+  graceMin: 10,
+  office: {
+    address: '',
+    lat: 0,
+    lng: 0,
+    radius: 50,
+    ipPrefix: '',
+  },
+};
+
 export function useScoped(tenantId) {
-  const { tenants, users, attendances, journals, audit } = useStore();
+  const {
+    tenants,
+    users,
+    attendances,
+    journals,
+    audit,
+    loading,
+    apiError,
+    dashboardSummary,
+  } = useStore();
   return useMemo(() => {
-    const tenant = tenants.find((t) => t.id === tenantId) || tenants[0];
+    const tenant =
+      tenants.find((t) => t.id === tenantId) || tenants[0] || EMPTY_TENANT;
+    const tid = tenant.id;
     return {
       tenant,
-      users: users.filter((u) => u.tenantId === tenant.id),
-      attendances: attendances.filter((a) => a.tenantId === tenant.id),
-      journals: journals.filter((j) => j.tenantId === tenant.id),
-      audit: (audit || []).filter((e) => e.tenantId === tenant.id),
+      users: tid ? users.filter((u) => u.tenantId === tid) : users,
+      attendances: tid
+        ? attendances.filter((a) => a.tenantId === tid)
+        : attendances,
+      journals: tid ? journals.filter((j) => j.tenantId === tid) : journals,
+      audit: tid
+        ? (audit || []).filter((e) => e.tenantId === tid)
+        : audit || [],
+      loading,
+      apiError,
+      dashboardSummary,
     };
-  }, [tenantId, tenants, users, attendances, journals, audit]);
+  }, [tenantId, tenants, users, attendances, journals, audit, loading, apiError, dashboardSummary]);
 }

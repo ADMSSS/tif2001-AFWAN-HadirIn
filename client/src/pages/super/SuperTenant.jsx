@@ -139,7 +139,7 @@ function Provision({ onDone, onCancel }) {
   const [adminNik, setAdminNik] = useState('');
   const [error, setError] = useState('');
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     const n = Number(maxUsers);
     if (!Number.isInteger(n) || n < 1) {
@@ -148,7 +148,7 @@ function Provision({ onDone, onCancel }) {
     if (!until || until <= dateKey(now)) {
       return setError('Tanggal aktif sampai harus setelah hari ini.');
     }
-    const r = createTenant({
+    const r = await createTenant({
       name,
       code,
       maxUsers: n,

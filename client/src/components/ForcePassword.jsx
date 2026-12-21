@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { KeyRound } from 'lucide-react';
 import { useStore, inputCls } from '../utils/formatters';
+import { validatePasswordChange } from '../utils/validators';
 import { Btn, Field } from './ui';
 
 /**
@@ -17,22 +18,17 @@ export function ForcePassword({ session }) {
 
   if (!user?.mustChangePassword) return null;
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (a.length < 8) {
-      return setErr('Sandi baru minimal 8 karakter.');
-    }
-    if (!/\d/.test(a) || !/[A-Za-z]/.test(a)) {
-      return setErr('Gunakan kombinasi huruf dan angka.');
-    }
-    if (user.password && a === user.password) {
-      return setErr('Sandi baru tidak boleh sama dengan sandi awal.');
-    }
-    if (a !== b) {
-      return setErr('Konfirmasi sandi tidak cocok.');
+    const validationErr = validatePasswordChange(a, b, user.password);
+    if (validationErr) {
+      return setErr(validationErr);
     }
     setErr('');
-    changePassword(user.id, a);
+    const res = await changePassword(user.id, a);
+    if (res && !res.ok) {
+      setErr(res.error || 'Gagal menyimpan kata sandi baru.');
+    }
   };
 
   return (

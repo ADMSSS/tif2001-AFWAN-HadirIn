@@ -146,7 +146,7 @@ function JournalItem({ j }) {
     setEditing(true);
   };
 
-  const save = () => {
+  const save = async () => {
     const minutes = toMinutes(draft);
     if (!draft.title.trim() || !draft.description.trim()) {
       setErr('Judul tugas dan uraian capaian wajib diisi.');
@@ -156,12 +156,16 @@ function JournalItem({ j }) {
       setErr('Estimasi waktu harus lebih dari 0 menit.');
       return;
     }
-    reviseJournal(j.id, {
+    const res = await reviseJournal(j.id, {
       title: draft.title.trim(),
       description: draft.description.trim(),
       minutes,
       status: draft.status,
     });
+    if (res && !res.ok) {
+      setErr(res.error || 'Gagal menyimpan revisi jurnal.');
+      return;
+    }
     setEditing(false);
   };
 

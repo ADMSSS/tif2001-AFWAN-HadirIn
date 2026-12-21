@@ -110,10 +110,10 @@ export function Shell({ session, page, onNavigate, onLogout, children }) {
         </div>
       </aside>
 
-      <div className="min-w-0 pb-24 lg:pb-0">
-        <header className="relative flex items-center justify-between gap-4 px-5 lg:px-10 py-4 border-b-2 border-foreground bg-background sticky top-0 z-20">
-          <div className="lg:hidden min-w-0">
-            <Wordmark className="text-2xl" />
+      <div className="min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <header className="relative flex items-center justify-between gap-2 sm:gap-4 px-4 sm:px-5 lg:px-10 py-3.5 sm:py-4 border-b-2 border-foreground bg-background sticky top-0 z-20">
+          <div className="lg:hidden min-w-0 flex-1">
+            <Wordmark className="text-xl sm:text-2xl" />
             {tenant && (
               <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground truncate mt-1">
                 {tenant.name}
@@ -139,9 +139,9 @@ export function Shell({ session, page, onNavigate, onLogout, children }) {
               {fmtDate(now, 'EEEE, d MMMM yyyy')}
             </p>
           )}
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto shrink-0 flex items-center gap-2 sm:gap-3">
             <div
-              className="font-mono text-xl font-medium px-3 py-1 rounded-md border-2 border-foreground tabular-nums bg-accent text-foreground"
+              className="font-mono text-base sm:text-xl font-medium px-2.5 sm:px-3 py-1 rounded-md border-2 border-foreground tabular-nums bg-accent text-foreground"
               aria-label="Jam saat ini"
             >
               {fmtClock(now)}
@@ -150,19 +150,21 @@ export function Shell({ session, page, onNavigate, onLogout, children }) {
               type="button"
               onClick={onLogout}
               aria-label="Keluar"
-              className="lg:hidden p-2 rounded-md border-2 border-foreground hover:bg-secondary cursor-pointer"
+              className="lg:hidden shrink-0 p-2 rounded-md border-2 border-foreground hover:bg-secondary cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
             </button>
           </div>
         </header>
 
-        <main className="px-5 lg:px-10 py-8 max-w-[1280px]">{children}</main>
+        <main className="px-4 sm:px-5 lg:px-10 py-6 sm:py-8 max-w-[1280px] overflow-x-clip">
+          {children}
+        </main>
       </div>
 
       <nav
         aria-label="Menu utama"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex overflow-x-auto no-scrollbar bg-sidebar text-sidebar-foreground border-t-2 border-foreground"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex overflow-x-auto no-scrollbar bg-sidebar text-sidebar-foreground border-t-2 border-foreground pb-[env(safe-area-inset-bottom)]"
       >
         {nav.map(({ id, label, icon: Icon }) => {
           const active = page === id;

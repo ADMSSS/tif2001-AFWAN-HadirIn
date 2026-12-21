@@ -22,20 +22,20 @@ export function Wordmark({ dark = false, className = '' }) {
 
 export function PageHead({ kicker, title, action, kickerClassName = '' }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-      <div>
+    <div className="flex flex-wrap items-end justify-between gap-4 mb-6 sm:mb-8">
+      <div className="min-w-0">
         {kicker && (
           <p
-            className={`font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground ${kickerClassName}`}
+            className={`font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground break-words ${kickerClassName}`}
           >
             {kicker}
           </p>
         )}
-        <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight leading-none mt-1">
+        <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight sm:leading-none mt-1 break-words">
           {title}
         </h1>
       </div>
-      {action}
+      {action && <div className="shrink-0 max-w-full">{action}</div>}
     </div>
   );
 }
@@ -61,23 +61,23 @@ export function Panel({
     >
       {(title || action) && (
         <header
-          className={`flex items-center justify-between gap-3 px-5 py-3.5 border-b-2 ${
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b-2 ${
             tone === 'dark' ? 'border-background/30' : 'border-foreground'
           }`}
         >
-          <div>
+          <div className="min-w-0">
             {kicker && (
-              <p className="font-mono text-[10px] uppercase tracking-[0.2em] opacity-60">
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] opacity-60 break-words">
                 {kicker}
               </p>
             )}
             {title && (
-              <h2 className="font-display text-xl font-extrabold leading-tight">
+              <h2 className="font-display text-lg sm:text-xl font-extrabold leading-tight break-words">
                 {title}
               </h2>
             )}
           </div>
-          {action}
+          {action && <div className="shrink-0">{action}</div>}
         </header>
       )}
       <div className={bodyClassName}>{children}</div>
@@ -93,14 +93,14 @@ export function Stat({ label, value, hint, tone = 'card' }) {
     alert: 'bg-destructive text-destructive-foreground',
   }[tone];
   return (
-    <div className={`border-2 border-foreground rounded-md p-4 ${cls}`}>
-      <p className="font-display text-4xl font-extrabold tabular-nums leading-none">
+    <div className={`border-2 border-foreground rounded-md p-4 min-w-0 ${cls}`}>
+      <p className="font-display text-3xl sm:text-4xl font-extrabold tabular-nums leading-none break-words">
         {value}
       </p>
-      <p className="font-mono text-[11px] uppercase tracking-widest mt-2">
+      <p className="font-mono text-[11px] uppercase tracking-widest mt-2 break-words">
         {label}
       </p>
-      {hint && <p className="text-xs opacity-70 mt-1">{hint}</p>}
+      {hint && <p className="text-xs opacity-70 mt-1 break-words">{hint}</p>}
     </div>
   );
 }
@@ -177,14 +177,56 @@ export function Avatar({ name, size = 40 }) {
 
 export function Empty({ icon, title, text }) {
   return (
-    <div className="border-2 border-dashed border-foreground/40 rounded-md p-8 text-center">
+    <div
+      role="status"
+      className="border-2 border-dashed border-foreground/40 rounded-md p-6 sm:p-8 text-center"
+    >
       {icon && (
         <div className="mx-auto w-fit text-muted-foreground">{icon}</div>
       )}
-      <p className="font-display font-bold text-xl mt-3">{title}</p>
+      <p className="font-display font-bold text-lg sm:text-xl mt-3">{title}</p>
       {text && (
-        <p className="text-muted-foreground mt-1 max-w-md mx-auto">{text}</p>
+        <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
+          {text}
+        </p>
       )}
+    </div>
+  );
+}
+
+export function LoadingState({
+  title = 'Memuat data...',
+  text = 'Menyinkronkan data terbaru dari server.',
+}) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="border-2 border-foreground rounded-md bg-card p-6 sm:p-8 text-center space-y-3"
+    >
+      <div className="mx-auto w-8 h-8 rounded-full border-3 border-foreground/20 border-t-foreground animate-spin" />
+      <p className="font-display font-bold text-lg">{title}</p>
+      {text && <p className="text-sm text-muted-foreground max-w-md mx-auto">{text}</p>}
+    </div>
+  );
+}
+
+export function ErrorState({
+  title = 'Data tidak dapat dimuat',
+  text = 'Periksa koneksi internet Anda atau coba muat ulang halaman.',
+  action,
+}) {
+  return (
+    <div
+      role="alert"
+      className="border-2 border-destructive rounded-md bg-destructive/10 text-foreground p-6 sm:p-8 text-center space-y-3"
+    >
+      <p className="font-mono text-xs uppercase tracking-[0.2em] text-destructive font-bold">
+        Gangguan Status
+      </p>
+      <p className="font-display font-bold text-lg sm:text-xl">{title}</p>
+      {text && <p className="text-sm text-muted-foreground max-w-md mx-auto">{text}</p>}
+      {action && <div className="pt-2">{action}</div>}
     </div>
   );
 }

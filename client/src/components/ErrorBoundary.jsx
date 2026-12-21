@@ -64,8 +64,25 @@ export class SentryErrorBoundary extends React.Component {
       );
     }
 
-    return this.props.children;
+    return (
+      <>
+        <SentryTestProbe />
+        {this.props.children}
+      </>
+    );
   }
+}
+
+function SentryTestProbe() {
+  if (
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('sentryTest') === '1'
+  ) {
+    throw new Error(
+      '[HadirIn T7 Verification] Controlled React render exception for Sentry stack trace audit'
+    );
+  }
+  return null;
 }
 
 export default SentryErrorBoundary;

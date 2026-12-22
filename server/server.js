@@ -1,4 +1,5 @@
 // [SIMULASI T51] Versi Branch B - Backend API HadirIn Sprint 2
+// Backend API HadirIn v1.0 - Sprint 2 (Conflict Resolved)
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';

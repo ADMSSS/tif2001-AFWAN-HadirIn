@@ -1,3 +1,4 @@
+// [SIMULASI T51] Versi Branch A - Konfigurasi Server HadirIn v1.0
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';

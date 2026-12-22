@@ -1,11 +1,8 @@
 -- ============================================================================
--- HADIRIN DATABASE SCHEMA BASELINE (POSTGRESQL / SUPABASE)
--- Peran: Backend & Database Engineer
--- Catatan: Skrip DDL awal untuk tipe enum, tabel utama, indeks, dan bucket
---          penyimpanan foto presensi (attendance-photos).
+-- MIGRATION SCRIPT: PUBLIC SCHEMA & STORAGE CONFIGURATION (HadirIn)
 -- ============================================================================
 
--- 1. Tipe Enum Skema Public
+-- 1. CUSTOM ENUM TYPES (PUBLIC)
 DO $$ BEGIN
     CREATE TYPE public.attendance_status AS ENUM (
         'hadir',
@@ -25,7 +22,7 @@ EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
 
--- 2. Tabel Relasional Utama (Multi-Tenant, Pengguna, Presensi, Jurnal, Audit, Consent)
+-- 2. TABLES (PUBLIC)
 CREATE TABLE IF NOT EXISTS public.tenants (
     id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
     company_name character varying(255) NOT NULL,
@@ -122,11 +119,11 @@ CREATE TABLE IF NOT EXISTS public.talent_consents (
     CONSTRAINT talent_consents_status_check CHECK (((status)::text = ANY ((ARRAY['PENDING'::character varying, 'APPROVED'::character varying, 'REJECTED'::character varying])::text[])))
 );
 
--- 3. Indeks Performa Kueri
+-- 3. INDEXES (PUBLIC)
 CREATE INDEX IF NOT EXISTS idx_attendances_tenant_date ON public.attendances USING btree (tenant_id, check_in_time);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant ON public.audit_logs USING btree (tenant_id, created_at DESC);
 
--- 4. Bucket Storage & Kebijakan Akses Media Presensi
+-- 4. STORAGE BUCKET & RLS POLICY (STORAGE)
 INSERT INTO storage.buckets (id, name, public, avif_autodetection, file_size_limit, allowed_mime_types, type, versioning_status)
 VALUES (
     'attendance-photos',

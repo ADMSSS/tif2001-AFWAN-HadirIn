@@ -39,7 +39,6 @@ CREATE TABLE IF NOT EXISTS public.tenants (
     work_end time without time zone DEFAULT '17:00:00'::time without time zone NOT NULL,
     grace_min integer DEFAULT 10 NOT NULL,
     suspended boolean DEFAULT false NOT NULL,
-    company_code character varying(20) UNIQUE
 );
 
 CREATE TABLE IF NOT EXISTS public.users (
@@ -95,7 +94,6 @@ CREATE TABLE IF NOT EXISTS public.work_journals (
     task_status character varying(20) DEFAULT 'selesai'::character varying,
     admin_note text,
     reviewed_at timestamp with time zone,
-    reviewer_note text,
     reviewed_by uuid REFERENCES public.users(id),
     CONSTRAINT work_journals_status_check CHECK (((status)::text = ANY ((ARRAY['PENDING'::character varying, 'APPROVED'::character varying, 'REJECTED'::character varying])::text[]))),
     CONSTRAINT work_journals_task_status_check CHECK (((task_status)::text = ANY ((ARRAY['selesai'::character varying, 'berjalan'::character varying, 'tertunda'::character varying])::text[])))
